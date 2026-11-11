@@ -1,0 +1,153 @@
+import { spawn } from 'node:child_process';
+import { FACTORY_ENV_KEYS } from '../config.js';
+
+/**
+ * Env var names that are not in FACTORY_ENV_KEYS but still must not leak: the
+ * coder/validator credential overrides read by `agentAuthEnv` (the value is passed on
+ * under its standard name, never under these).
+ */
+const EXTRA_STRIPPED_KEYS = ['CODER_ANTHROPIC_API_KEY', 'CODER_CLAUDE_CODE_OAUTH_TOKEN'];
+
+/** A copy of `env` without factory config and secrets (FACTORY.md section 7). */
+export function childEnv(
+  env: Record<string, string | undefined> = process.env,
+  extra: Record<string, string> = {},
+): Record<string, string> {
+  const strip = new Set<string>([...FACTORY_ENV_KEYS, ...EXTRA_STRIPPED_KEYS]);
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (v === undefined || strip.has(k)) continue;
+    out[k] = v;
+  }
+  return { ...out, ...extra };
+}
+
+/**
+ * Credentials for the headless agents. The factory's own ANTHROPIC_API_KEY is never
+ * passed on. In order:
+ *  1. CODER_ANTHROPIC_API_KEY, handed to the child as ANTHROPIC_API_KEY;
+ *  2. CODER_CLAUDE_CODE_OAUTH_TOKEN, handed to the child as CLAUDE_CODE_OAUTH_TOKEN;
+ *  3. nothing: the CLI uses its own login (`claude` /login, or a CLAUDE_CODE_OAUTH_TOKEN
+ *     already in the environment, which is not a factory variable and passes through).
+ */
+export function agentAuthEnv(env: Record<string, string | undefined> = process.env): Record<string, string> {
+  const key = env['CODER_ANTHROPIC_API_KEY']?.trim();
+  if (key) return { ANTHROPIC_API_KEY: key };
+  const token = env['CODER_CLAUDE_CODE_OAUTH_TOKEN']?.trim();
+  if (token) return { CLAUDE_CODE_OAUTH_TOKEN: token };
+  return {};
+}
+
+export interface RunOptions {
+  cwd: string;
+  env: Record<string, string>;
+  /** Written to the child's stdin, which is then closed. */
+  stdin?: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+  /** Cap on captured stdout/stderr, each. Older output is dropped. */
+  maxOutputBytes?: number;
+}
+
+export interface RunResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  aborted: boolean;
+}
+
+const KILL_GRACE_MS = 5_000;
+
+/**
+ * Runs a command to completion. Never rejects: spawn errors come back as code null with
+ * the message in stderr. The child gets its own process group so that a timeout or an
+ * abort kills everything it started (npm, dev servers, browsers).
+ */
+export function run(cmd: string, args: string[], opts: RunOptions): Promise<RunResult> {
+  const max = opts.maxOutputBytes ?? 4 * 1024 * 1024;
+  return new Promise((resolve) => {
+    if (opts.signal?.aborted) {
+      resolve({ code: null, stdout: '', stderr: 'aborted before start', timedOut: false, aborted: true });
+      return;
+    }
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    let aborted = false;
+    let done = false;
+
+    const child = spawn(cmd, args, {
+      cwd: opts.cwd,
+      env: opts.env,
+      detached: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    const killGroup = (sig: NodeJS.Signals) => {
+      if (child.pid === undefined) return;
+      try {
+        process.kill(-child.pid, sig);
+      } catch {
+        try {
+          child.kill(sig);
+        } catch {
+          /* already gone */
+        }
+      }
+    };
+    let graceTimer: NodeJS.Timeout | undefined;
+    const terminate = () => {
+      killGroup('SIGTERM');
+      graceTimer = setTimeout(() => killGroup('SIGKILL'), KILL_GRACE_MS);
+      graceTimer.unref();
+    };
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      terminate();
+    }, opts.timeoutMs);
+    const onAbort = () => {
+      aborted = true;
+      terminate();
+    };
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+
+    const finish = (code: number | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', onAbort);
+      // Anything the child left running in its group goes with it.
+      killGroup('SIGKILL');
+      if (graceTimer) clearTimeout(graceTimer);
+      resolve({ code, stdout, stderr, timedOut, aborted });
+    };
+
+    const keepTail = (buf: string, chunk: Buffer) => {
+      const next = buf + chunk.toString('utf8');
+      return next.length > max ? next.slice(next.length - max) : next;
+    };
+    child.stdout.on('data', (c: Buffer) => (stdout = keepTail(stdout, c)));
+    child.stderr.on('data', (c: Buffer) => (stderr = keepTail(stderr, c)));
+    child.on('error', (err) => {
+      stderr += `\n[spawn error] ${err.message}`;
+      finish(null);
+    });
+    child.on('close', (code) => finish(code));
+
+    child.stdin.on('error', () => {
+      /* child exited before reading stdin */
+    });
+    child.stdin.end(opts.stdin ?? '');
+  });
+}
+
+/** Last `n` characters of a string, on a line boundary where possible. */
+export function tail(text: string, n: number): string {
+  const t = text.trim();
+  if (t.length <= n) return t;
+  const cut = t.slice(t.length - n);
+  const nl = cut.indexOf('\n');
+  return nl >= 0 && nl < 200 ? cut.slice(nl + 1) : cut;
+}

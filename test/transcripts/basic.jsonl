@@ -1,0 +1,17 @@
+{"t":0,"senderId":"u1","senderName":"Mina","text":"ok idea: a shared shopping list web app. add items, tick them off"}
+{"t":5,"senderId":"u2","senderName":"Alex","text":"lol finally"}
+{"t":10,"flush":true}
+{"t":20,"senderId":"u3","senderName":"Jo","text":"link is fine","replyTo":"D1"}
+{"t":30,"senderId":"u2","senderName":"Alex","text":"would be cool if it had dark mode at some point"}
+{"t":35,"flush":true}
+{"t":40,"senderId":"u2","senderName":"Alex","text":"ticked items should go to the bottom"}
+{"t":50,"senderId":"u3","senderName":"Jo","text":"nah ticked items should disappear"}
+{"t":55,"senderId":"u1","senderName":"Mina","text":"what's for lunch"}
+{"t":60,"flush":true}
+{"t":70,"senderId":"u2","senderName":"Alex","text":"fine, disappear, jo wins"}
+{"t":80,"senderId":"u1","senderName":"Mina","text":"hmm not sure about the link thing, anyone with it can edit?"}
+{"t":85,"flush":true}
+{"t":90,"senderId":"u3","senderName":"Jo","text":"adding an empty item works, it shouldnt"}
+{"t":100,"senderId":"u1","senderName":"Mina","text":"actually change D1 to everyone enters a name first, no password"}
+{"t":110,"senderId":"u2","senderName":"Alex","text":"is the build done?"}
+{"t":115,"flush":true}
