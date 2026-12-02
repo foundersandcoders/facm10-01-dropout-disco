@@ -1,0 +1,154 @@
+// GitHub issues connector: the factory's inbox and outbox.
+//
+// Lifecycle of an issue on the product repo:
+//   ready-for-agent         -> a human says "build this"; the factory may pick it up
+//                              once every issue blocking it is closed
+//   factory:in-progress     -> the factory claimed it (stops a second pickup)
+//   factory:needs-feedback  -> the factory asked a question in a comment and is waiting
+//   (a human replies)       -> back to ready-for-agent
+//
+// `ready-for-agent` is picnic's existing label (see docs/agents/issue-tracker.md there);
+// the factory reuses it rather than inventing its own, and never restyles it.
+// Requirements live in the OpenSpec change linked at the top of each issue body.
+//
+// Talks to GitHub through the `gh` CLI, so it uses whatever account `gh` is logged in as.
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+export const LABELS = {
+  ready: { name: 'ready-for-agent', color: '0e8a16', description: 'Ready for an agent to build' },
+  inProgress: { name: 'factory:in-progress', color: 'fbca04', description: 'The factory is working on this' },
+  needsFeedback: { name: 'factory:needs-feedback', color: 'd93f0b', description: 'The factory asked a question; reply in a comment' },
+} as const;
+
+export interface Issue {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  labels: string[];
+}
+
+export interface Comment {
+  author: string;
+  body: string;
+  createdAt: string;
+}
+
+/** Runs `gh` with args and returns stdout. Swappable for tests. */
+export type GhRunner = (args: string[]) => Promise<string>;
+
+const execFileP = promisify(execFile);
+export const runGh: GhRunner = async (args) => {
+  const { stdout } = await execFileP('gh', args, { maxBuffer: 16 * 1024 * 1024 });
+  return stdout;
+};
+
+export interface GitHubIssues {
+  ensureLabels(): Promise<void>;
+  createIssue(input: { title: string; body: string; labels?: string[] }): Promise<Issue>;
+  /** Open `ready-for-agent` issues with no open blockers, lowest number first. */
+  listReady(): Promise<Issue[]>;
+  claim(issue: number): Promise<void>;
+  askForFeedback(issue: number, question: string): Promise<void>;
+  /** Issues waiting on feedback where a human has commented since the factory's last comment. Moves them back to ready. */
+  collectFeedback(): Promise<{ issue: Issue; replies: Comment[] }[]>;
+  comment(issue: number, body: string): Promise<void>;
+  getComments(issue: number): Promise<Comment[]>;
+}
+
+/** Marker the factory puts in its own comments, so it can tell them from human ones even when posting as a shared account. */
+export const FACTORY_MARKER = '<!-- factory -->';
+
+const ISSUE_FIELDS = 'number,title,body,url,labels';
+
+interface RawIssue {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  labels: { name: string }[];
+}
+
+const toIssue = (r: RawIssue): Issue => ({
+  number: r.number,
+  title: r.title,
+  body: r.body ?? '',
+  url: r.url,
+  labels: r.labels.map((l) => l.name),
+});
+
+export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHubIssues {
+  const gh = opts.gh ?? runGh;
+  const repo = opts.repo;
+
+  const listByLabel = async (label: string): Promise<Issue[]> => {
+    const out = await gh(['issue', 'list', '-R', repo, '--label', label, '--state', 'open', '--limit', '100', '--json', ISSUE_FIELDS]);
+    return (JSON.parse(out) as RawIssue[]).map(toIssue).sort((a, b) => a.number - b.number);
+  };
+
+  const relabel = (issue: number, add: string, remove: string[]) =>
+    gh(['issue', 'edit', String(issue), '-R', repo, '--add-label', add, ...remove.flatMap((r) => ['--remove-label', r])]);
+
+  const comment = async (issue: number, body: string) => {
+    await gh(['issue', 'comment', String(issue), '-R', repo, '--body', `${FACTORY_MARKER}\n${body}`]);
+  };
+
+  const getComments = async (issue: number): Promise<Comment[]> => {
+    const out = await gh(['issue', 'view', String(issue), '-R', repo, '--json', 'comments']);
+    const raw = JSON.parse(out) as { comments: { author: { login: string } | null; body: string; createdAt: string }[] };
+    return raw.comments.map((c) => ({ author: c.author?.login ?? 'ghost', body: c.body, createdAt: c.createdAt }));
+  };
+
+  return {
+    async ensureLabels() {
+      // Only the factory's own labels; ready-for-agent belongs to picnic and is left alone.
+      for (const l of [LABELS.inProgress, LABELS.needsFeedback]) {
+        await gh(['label', 'create', l.name, '-R', repo, '--color', l.color, '--description', l.description, '--force']);
+      }
+    },
+
+    async createIssue({ title, body, labels = [] }) {
+      const url = (await gh(['issue', 'create', '-R', repo, '--title', title, '--body', body, ...labels.flatMap((l) => ['--label', l])])).trim();
+      const number = Number(url.split('/').pop());
+      return { number, title, body, url, labels };
+    },
+
+    async listReady() {
+      const ready: Issue[] = [];
+      for (const issue of await listByLabel(LABELS.ready.name)) {
+        const open = await gh(['api', `repos/${repo}/issues/${issue.number}`, '--jq', '.issue_dependencies_summary.blocked_by // 0']);
+        if (Number(open.trim()) === 0) ready.push(issue);
+      }
+      return ready;
+    },
+
+    async claim(issue) {
+      await relabel(issue, LABELS.inProgress.name, [LABELS.ready.name]);
+    },
+
+    async askForFeedback(issue, question) {
+      await comment(issue, question);
+      await relabel(issue, LABELS.needsFeedback.name, [LABELS.inProgress.name, LABELS.ready.name]);
+    },
+
+    async collectFeedback() {
+      const waiting = await listByLabel(LABELS.needsFeedback.name);
+      const answered: { issue: Issue; replies: Comment[] }[] = [];
+      for (const issue of waiting) {
+        const comments = await getComments(issue.number);
+        let lastOurs = -1;
+        comments.forEach((c, i) => { if (c.body.startsWith(FACTORY_MARKER)) lastOurs = i; });
+        const replies = comments.slice(lastOurs + 1);
+        if (replies.length === 0) continue;
+        await relabel(issue.number, LABELS.ready.name, [LABELS.needsFeedback.name]);
+        answered.push({ issue, replies });
+      }
+      return answered;
+    },
+
+    comment,
+    getComments,
+  };
+}
