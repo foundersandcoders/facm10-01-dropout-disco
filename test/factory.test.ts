@@ -47,7 +47,7 @@ const report = (over: Partial<CoderReport> = {}): CoderReport => ({
 });
 
 const okChecks: ChecksOutcome = { ok: true, results: [{ name: 'pnpm check', ok: true, output: '' }] };
-const pass = (n: number): ValidatorReport => ({ smokeOk: true, results: Array.from({ length: n }, (_, i) => ({ criterion: i + 1, verdict: 'pass', method: 'browser', observed: 'fine' })) });
+const pass = (n: number): ValidatorReport => ({ browserWorked: true, smokeOk: true, results: Array.from({ length: n }, (_, i) => ({ criterion: i + 1, verdict: 'pass', method: 'browser', observed: 'fine' })) });
 
 function deps(o: { coder: CoderReport[]; checks?: ChecksOutcome[]; validation?: ValidatorReport[] }) {
   const prompts: { prompt: string; sessionId?: string }[] = [];
@@ -122,7 +122,7 @@ describe('issue loop', () => {
   });
 
   it('feeds failed criteria back and gives up after the last round', async () => {
-    const bad: ValidatorReport = { smokeOk: true, results: [{ criterion: 1, verdict: 'fail', method: 'browser', observed: 'No create button.' }, { criterion: 2, verdict: 'not_checkable', method: 'browser', observed: 'needs a phone' }] };
+    const bad: ValidatorReport = { browserWorked: true, smokeOk: true, results: [{ criterion: 1, verdict: 'fail', method: 'browser', observed: 'No create button.' }, { criterion: 2, verdict: 'not_checkable', method: 'browser', observed: 'needs a phone' }] };
     const { d, prompts } = deps({ coder: [], validation: [bad, bad, bad] });
     const o = await runIssueLoop(item, '/repo', d, new AbortController().signal);
     expect(o.status).toBe('failed');
@@ -257,5 +257,20 @@ describe('runner', () => {
     const snap = status.snapshot();
     expect(snap.job).toBeNull();
     expect(snap.finished[0]).toMatchObject({ kind: 'issue', number: 5, outcome: 'PR ready after 1 round(s)', url: 'https://pr/1' });
+  });
+});
+
+describe('validator browser', () => {
+  it('treats a browser that did not start as a box problem, not a code failure', async () => {
+    const { createValidator } = await import('../src/build/validator.js');
+    const repo = mkdtempSync(join(tmpdir(), 'val-'));
+    const { mkdirSync, writeFileSync } = await import('node:fs');
+    mkdirSync(join(repo, 'apps/web/dist'), { recursive: true });
+    writeFileSync(join(repo, 'apps/web/dist/index.html'), '<div id="root"></div>');
+    // A fake agent CLI that reports a dead browser.
+    const bin = join(repo, 'fake.mjs');
+    writeFileSync(bin, `#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({type:'result',is_error:false,result:'',structured_output:{browserWorked:false,smokeOk:false,results:[{criterion:1,verdict:'not_checkable',method:'browser',observed:'WebKit is not installed'},{criterion:2,verdict:'not_checkable',method:'browser',observed:'same'}]}})+'\\n')\n`, { mode: 0o755 });
+    const v = createValidator({ env: { ...process.env } as Record<string, string>, timeoutMs: 10_000, bin });
+    await expect(v.validate(item, repo, new AbortController().signal)).rejects.toBeInstanceOf(InfraError);
   });
 });

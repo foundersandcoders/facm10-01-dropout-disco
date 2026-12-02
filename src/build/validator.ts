@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WorkItem } from '../issue.js';
 import { runAgent, type WatchFactory } from './agent.js';
+import { InfraError } from './checks.js';
+import { run, tail } from './proc.js';
 import { serveStatic } from './serve.js';
 
 /**
@@ -31,6 +33,8 @@ export interface CriterionResult {
 }
 
 export interface ValidatorReport {
+  /** False when the agent's browser could not start. That is this box's problem, never the coder's. */
+  browserWorked: boolean;
   smokeOk: boolean;
   results: CriterionResult[];
 }
@@ -38,8 +42,9 @@ export interface ValidatorReport {
 export const REPORT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['smokeOk', 'results'],
+  required: ['browserWorked', 'smokeOk', 'results'],
   properties: {
+    browserWorked: { type: 'boolean' },
     smokeOk: { type: 'boolean' },
     results: {
       type: 'array',
@@ -63,6 +68,7 @@ export function checkReport(value: unknown, criteriaCount: number): ValidatorRep
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('report is not an object');
   const o = value as Record<string, unknown>;
   if (typeof o['smokeOk'] !== 'boolean') throw new Error('"smokeOk" must be a boolean');
+  const browserWorked = o['browserWorked'] !== false;
   if (!Array.isArray(o['results'])) throw new Error('"results" must be an array');
   const seen = new Set<number>();
   const results = (o['results'] as Record<string, unknown>[]).map((r, i) => {
@@ -76,7 +82,7 @@ export function checkReport(value: unknown, criteriaCount: number): ValidatorRep
     return { criterion: n, verdict, method, observed: String(r['observed'] ?? '') } satisfies CriterionResult;
   });
   for (let n = 1; n <= criteriaCount; n++) if (!seen.has(n)) throw new Error(`no result for criterion ${n}`);
-  return { smokeOk: o['smokeOk'], results: results.sort((a, b) => a.criterion - b.criterion) };
+  return { browserWorked, smokeOk: o['smokeOk'], results: results.sort((a, b) => a.criterion - b.criterion) };
 }
 
 /** Passes when the app loads cleanly and no checkable criterion fails. */
@@ -92,7 +98,7 @@ export function buildValidatorPrompt(item: WorkItem, url: string, retryReason?: 
     '',
     `Read the OpenSpec change ${item.specPath ?? 'that the issue links to'} for the scenarios (WHEN/THEN) that the criteria refer to.`,
     '',
-    'If the browser tools say WebKit is not installed, install it with the browser install tool, then carry on.',
+    'If the browser cannot start or open the URL at all, stop: set `browserWorked` to false, `smokeOk` to false, every criterion to "not_checkable", and say what the browser tools reported. Never mark the app as broken because your browser failed.',
     '',
     'Smoke check first: open the URL and confirm the page shows real content and the browser console shows no errors. That decides `smokeOk`.',
     '',
@@ -166,11 +172,17 @@ export function createValidator(o: ValidatorOptions): Validator {
             bin: o.bin,
         watch: o.watch?.(),
           });
+          let report: ValidatorReport;
           try {
-            return checkReport(r.structured, item.criteria.length);
+            report = checkReport(r.structured, item.criteria.length);
           } catch (err) {
             reason = err instanceof Error ? err.message : String(err);
+            continue;
           }
+          if (!report.browserWorked) {
+            throw new InfraError(`the validator's browser did not start: ${report.results[0]?.observed ?? 'no detail'}. Run npm run doctor.`);
+          }
+          return report;
         }
         throw new Error(`validator returned an invalid report twice: ${reason}`);
       } finally {
@@ -178,4 +190,13 @@ export function createValidator(o: ValidatorOptions): Validator {
       }
     },
   };
+}
+
+/**
+ * The browser tool bundles its own Playwright, which can need a different WebKit build
+ * from the product's. Installs it into the agents' cache; quick when it is already there.
+ */
+export async function ensureValidatorBrowser(env: Record<string, string>, cwd: string, signal?: AbortSignal): Promise<void> {
+  const r = await run('npx', ['-y', `--package=${PLAYWRIGHT_MCP}`, 'playwright-core', 'install', 'webkit'], { cwd, env, timeoutMs: 15 * 60_000, signal });
+  if (r.code !== 0) throw new InfraError(`could not install the validator's WebKit: ${tail(r.stderr || r.stdout, 600)}`);
 }

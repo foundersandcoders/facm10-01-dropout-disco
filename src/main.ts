@@ -4,7 +4,7 @@ import { createGitHubIssues } from '../connectors/github/index.js';
 import { runChecks } from './build/checks.js';
 import { createClaudeCoder } from './build/coder.js';
 import { hasAgentCredentials, productEnv, run } from './build/proc.js';
-import { createValidator } from './build/validator.js';
+import { createValidator, ensureValidatorBrowser } from './build/validator.js';
 import { loadConfig, loadDotEnv } from './config.js';
 import { startDashboard } from './dashboard/server.js';
 import { createFixer } from './review/fixer.js';
@@ -42,6 +42,9 @@ async function main(): Promise<void> {
     const probe = await run('unshare', ['-Ur', 'true'], { cwd: agentHome, env, timeoutMs: 10_000 });
     if (probe.code !== 0) throw new Error('CODER_SANDBOX=required, but this box blocks user namespaces, so the sandbox cannot start. See FACTORY.md "Safety".');
   }
+
+  console.log('installing the validator browser if needed…');
+  await ensureValidatorBrowser(env, agentHome);
 
   const github = createGitHubIssues({ repo: config.repo });
   await github.ensureLabels();
