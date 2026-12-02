@@ -322,21 +322,20 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
     whoami,
 
     async getPrFeedback(pr) {
-      const view = JSON.parse(await gh(['pr', 'view', String(pr), '-R', repo, '--json', 'comments,reviews'])) as {
-        comments: { author: { login: string } | null; body: string; createdAt: string }[];
+      const view = JSON.parse(await gh(['pr', 'view', String(pr), '-R', repo, '--json', 'reviews'])) as {
         reviews: { author: { login: string } | null; body: string; state: string; submittedAt: string }[];
       };
-      const lines = JSON.parse(await gh(['api', `repos/${repo}/pulls/${pr}/comments`, '--paginate'])) as {
-        user: { login: string } | null;
-        body: string;
-        path: string;
-        line: number | null;
-        created_at: string;
-      }[];
+      // Comments come from the REST API, which says whether the author is a bot. Bots (like
+      // Cloudflare's deploy-status comment, re-posted on every push) are not people's feedback:
+      // counting them re-reviewed the same commit after every push.
+      type RestComment = { user: { login: string; type?: string } | null; body: string; created_at: string };
+      const human = (c: RestComment) => c.user?.type !== 'Bot' && !c.body.startsWith(FACTORY_MARKER);
+      const comments = JSON.parse(await gh(['api', `repos/${repo}/issues/${pr}/comments`, '--paginate'])) as RestComment[];
+      const lines = JSON.parse(await gh(['api', `repos/${repo}/pulls/${pr}/comments`, '--paginate'])) as (RestComment & { path: string; line: number | null })[];
       const out: Feedback[] = [
-        ...view.comments.filter((c) => !c.body.startsWith(FACTORY_MARKER)).map((c) => ({ kind: 'comment' as const, author: c.author?.login ?? 'ghost', createdAt: c.createdAt, body: c.body })),
+        ...comments.filter(human).map((c) => ({ kind: 'comment' as const, author: c.user?.login ?? 'ghost', createdAt: c.created_at, body: c.body })),
         ...view.reviews.filter((r) => !r.body.startsWith(FACTORY_MARKER) && (r.body.trim() || r.state !== 'COMMENTED')).map((r) => ({ kind: 'review' as const, author: r.author?.login ?? 'ghost', createdAt: r.submittedAt, body: r.body, state: r.state })),
-        ...lines.filter((l) => !l.body.startsWith(FACTORY_MARKER)).map((l) => ({ kind: 'line' as const, author: l.user?.login ?? 'ghost', createdAt: l.created_at, body: l.body, path: l.path, line: l.line })),
+        ...lines.filter(human).map((l) => ({ kind: 'line' as const, author: l.user?.login ?? 'ghost', createdAt: l.created_at, body: l.body, path: l.path, line: l.line })),
       ];
       return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     },
