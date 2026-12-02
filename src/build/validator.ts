@@ -113,6 +113,8 @@ export function buildValidatorPrompt(item: WorkItem, url: string, retryReason?: 
 }
 
 export interface ValidatorOptions {
+  /** Sees every agent event, for the dashboard. */
+  observe?: (raw: string) => void;
   env: Record<string, string>;
   timeoutMs: number;
   model?: string;
@@ -162,6 +164,7 @@ export function createValidator(o: ValidatorOptions): Validator {
             timeoutMs: o.timeoutMs,
             signal,
             bin: o.bin,
+        onEvent: o.observe,
           });
           try {
             return checkReport(r.structured, item.criteria.length);

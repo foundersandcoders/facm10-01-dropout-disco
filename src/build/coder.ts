@@ -154,6 +154,8 @@ export function buildFixPrompt(round: number, failures: string[]): string {
 // ---------- Running it ----------
 
 export interface CoderOptions {
+  /** Sees every agent event, for the dashboard. */
+  observe?: (raw: string) => void;
   sandbox: SandboxMode;
   env: Record<string, string>;
   timeoutMs: number;
@@ -255,6 +257,7 @@ export function createClaudeCoder(o: CoderOptions): Coder {
         persistSession: true,
         resume: sessionId,
         bin: o.bin,
+        onEvent: o.observe,
       });
       return { report: checkCoderReport(r.structured), sessionId: r.sessionId ?? sessionId ?? null };
     },

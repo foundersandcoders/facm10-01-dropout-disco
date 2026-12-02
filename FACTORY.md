@@ -94,6 +94,8 @@ src/
     loop.ts          review → fix → review, per PR, with its state in PR comments
     reviewer.ts      reviewer prompt and report (major/minor findings)
     fixer.ts         fixer prompt and report (fixed/disputed)
+  status.ts          what the factory is doing now, and the on/off switch
+  dashboard/         the dashboard page and its small server
 scripts/doctor.ts    checks the box can run the factory, without calling a model
 ```
 
@@ -102,17 +104,40 @@ Each run writes every prompt and report to `$FACTORY_WORK_DIR/runs/issue-<n>-<ti
 
 ## Running it
 
+It runs in this container, in a tmux session called `factory`. `FACTORY_WORK_DIR` (default `~/factory-work`) holds the clone of picnic, the agents' home, the run logs, `factory.log` and the on/off switch.
+Picnic needs Node 24. The box has Node 22, so Node 24 is installed in `~/.local/opt/node24` and put on the PATH for product commands only.
+
 ```
 npm ci
-cp .env.example .env      # set CODER_CLAUDE_CODE_OAUTH_TOKEN or CODER_ANTHROPIC_API_KEY
+cp .env.example .env      # agent credentials, CODER_SANDBOX, ONLY_ISSUES
 npm run doctor            # no model calls: Node 24, sandbox, picnic's checks, serving the build
-npm run once              # one pass: take one issue, then exit
-npm start                 # keep going
+tmux new-session -d -s factory 'npm start 2>&1 | tee -a ~/factory-work/factory.log'
+tmux attach -t factory    # watch the log; Ctrl-b d to leave it running
+npm run once              # alternatively: one tick, even when switched off, then exit
 npm run issues -- ready   # what the factory would take next
 ```
 
-It runs in this container. `FACTORY_WORK_DIR` (default `~/factory-work`) holds the clone of picnic, the agents' home and the run logs.
-Picnic needs Node 24. The box has Node 22, so Node 24 is installed in `~/.local/opt/node24` and put on the PATH for product commands only.
+### Switching it on
+
+The factory always starts **off**. Off, it still watches the queue, but it starts nothing.
+Turn it on and off from the dashboard. The switch survives restarts. Turning it off lets the current job finish.
+It cannot be turned on while something blocks it, such as missing agent credentials; the dashboard says what.
+
+`ONLY_ISSUES=4` (or `4,5`) limits the factory to those issues and their PRs. Use it for the first runs: eight issues are already `ready-for-agent`, and without it the factory works through all of them.
+
+### Dashboard
+
+`http://127.0.0.1:4870` (`DASHBOARD_PORT`). It shows:
+
+- whether the factory is off, on and idle, or working, and the switch;
+- the job now: the issue or PR, its step (coder, checks, validator; or reviewer, fixer, checks), the round, how long it has taken, and a live feed of what the agent is doing (files read and edited, commands, browser actions);
+- the queue: ready issues, issues waiting for answers, PRs to review;
+- finished jobs with their outcome and link, and recent events.
+
+It listens on 127.0.0.1 only. To open it from your laptop, forward the port: VS Code's Ports panel, or `ssh -L 4870:127.0.0.1:4870 <this box>`.
+Do not set `DASHBOARD_HOST=0.0.0.0` on a network you do not trust: the switch has no login.
+
+Each agent's full event stream is saved next to its prompts and reports in the job's run folder, as `transcript-<step>-round-<n>.jsonl`.
 
 ## Safety
 

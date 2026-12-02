@@ -92,6 +92,8 @@ export function buildFixerRetryPrompt(failure: string): string {
 }
 
 export interface FixerOptions {
+  /** Sees every agent event, for the dashboard. */
+  observe?: (raw: string) => void;
   sandbox: SandboxMode;
   env: Record<string, string>;
   timeoutMs: number;
@@ -116,6 +118,7 @@ export function createFixer(o: FixerOptions): Fixer {
         persistSession: true,
         resume: sessionId,
         bin: o.bin,
+        onEvent: o.observe,
       });
       return { report: checkFixReport(r.structured, findings), sessionId: r.sessionId ?? sessionId ?? null };
     },

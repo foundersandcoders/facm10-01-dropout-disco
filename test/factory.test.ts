@@ -10,6 +10,7 @@ import { checkReport, type Validator, type ValidatorReport } from '../src/build/
 import { parseCriteria, parseSpecPath, toWorkItem, type WorkItem } from '../src/issue.js';
 import { prBody, questionsComment } from '../src/report.js';
 import { createRunner } from '../src/runner.js';
+import { FactoryStatus } from '../src/status.js';
 import type { Workspace } from '../src/workspace.js';
 
 const ISSUE_BODY = `Spec: openspec/changes/add-first-build-personal-list/
@@ -186,11 +187,12 @@ describe('reporting', () => {
 describe('runner', () => {
   const issue: Issue = { number: 5, title: 'T', body: ISSUE_BODY, url: 'u', labels: ['ready-for-agent'] };
 
-  function fakes(coderReport: CoderReport, hasWork = true) {
+  function fakes(coderReport: CoderReport, hasWork = true, o: { on?: boolean; onlyIssues?: number[] | null } = {}) {
     const events: string[] = [];
     const github = {
       collectFeedback: async () => [],
       listOpenPullRequests: async () => [],
+      listWaiting: async () => [],
       listReady: async () => [issue],
       claim: async (n: number) => void events.push(`claim ${n}`),
       getComments: async () => [],
@@ -212,8 +214,10 @@ describe('runner', () => {
     };
     const { d } = deps({ coder: [coderReport] });
     const review = { reviewer: { review: async () => ({ summary: '', findings: [] }) }, fixer: { run: async () => { throw new Error('unused'); } }, checks: d.checks, maxFixRounds: 3 };
-    const runner = createRunner({ github, workspace, loop: d, review, runsDir: d.runDir, log: () => {} });
-    return { runner, events };
+    const status = new FactoryStatus({ repo: 'o/r', stateFile: join(d.runDir, 'state.json'), onlyIssues: o.onlyIssues ?? null });
+    if (o.on !== false) status.setOn(true);
+    const runner = createRunner({ github, workspace, loop: d, review, runsDir: d.runDir, log: () => {}, status });
+    return { runner, events, status };
   }
 
   it('opens a ready PR and releases the issue on a pass', async () => {
@@ -227,5 +231,31 @@ describe('runner', () => {
     const { runner, events } = fakes(q);
     await runner.tick(new AbortController().signal);
     expect(events.slice(-2)).toEqual(['pr draft=true', 'ask 5 I have a question before I can finish this. Reply in one comment; "1: B, 2: my recommendation is fine" is enough. I carry on when someone replies.']);
+  });
+
+  it('starts nothing while off, but still reports the queue', async () => {
+    const { runner, events, status } = fakes(report(), true, { on: false });
+    expect(await runner.tick(new AbortController().signal)).toBeNull();
+    expect(events).toEqual([]);
+    expect(status.snapshot().queue.ready.map((i) => i.number)).toEqual([5]);
+  });
+
+  it('runs one tick while off when forced (npm run once)', async () => {
+    const { runner } = fakes(report(), true, { on: false });
+    expect(await runner.tick(new AbortController().signal, true)).toBe('#5');
+  });
+
+  it('ignores issues outside ONLY_ISSUES', async () => {
+    const { runner, events } = fakes(report(), true, { onlyIssues: [4] });
+    expect(await runner.tick(new AbortController().signal)).toBeNull();
+    expect(events).toEqual([]);
+  });
+
+  it('records the finished job for the dashboard', async () => {
+    const { runner, status } = fakes(report());
+    await runner.tick(new AbortController().signal);
+    const snap = status.snapshot();
+    expect(snap.job).toBeNull();
+    expect(snap.finished[0]).toMatchObject({ kind: 'issue', number: 5, outcome: 'PR ready after 1 round(s)', url: 'https://pr/1' });
   });
 });

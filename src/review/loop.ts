@@ -4,6 +4,7 @@ import { FACTORY_MARKER, type Comment, type GitHubIssues, type PullRequest } fro
 import type { ChecksOutcome } from '../build/checks.js';
 import type { Logger } from '../build/loop.js';
 import { parseClosedIssue, toWorkItem, type WorkItem } from '../issue.js';
+import type { Phase } from '../status.js';
 import type { Workspace } from '../workspace.js';
 import { buildFixerPrompt, buildFixerRetryPrompt, formatFinding, type FixReport, type Fixer } from './fixer.js';
 import type { Finding, Review, Reviewer } from './reviewer.js';
@@ -101,6 +102,9 @@ export interface ReviewDeps {
   maxFixRounds: number;
   runsDir: string;
   log: Logger;
+  /** Told when each step starts and where the run is saved, for the dashboard. */
+  onPhase?: (phase: Phase, round: number) => void;
+  onRunDir?: (dir: string) => void;
 }
 
 /** Open, non-draft PRs whose head commit has not been reviewed yet, with their history. */
@@ -124,6 +128,8 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
   const round = history.reviews + 1;
   const runDir = join(d.runsDir, `pr-${pr.number}-review-${round}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
   mkdirSync(runDir, { recursive: true });
+  d.onRunDir?.(runDir);
+  const phase = d.onPhase ?? (() => {});
   const save = (name: string, data: unknown) => writeFileSync(join(runDir, name), JSON.stringify(data, null, 2) + '\n');
 
   const factoryPr = isFactoryPr(pr);
@@ -136,6 +142,7 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
   }
 
   d.log(`PR #${pr.number} review round ${round}`);
+  phase('reviewer', round);
   const review = await d.reviewer.review({ pr, item, history: history.comments }, d.workspace.dir, signal);
   save('review.json', review);
   const majors = review.findings.filter((f) => f.severity === 'major');
@@ -147,12 +154,17 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
 
   // Fresh fixer; one retry in the same session if the checks fail.
   const fixRound = history.fixes + 1;
+  phase('fixer', fixRound);
   let fix = await d.fixer.run({ prompt: buildFixerPrompt(pr.number, item, majors), repoDir: d.workspace.dir, findings: majors.length, signal });
+  phase('checks', fixRound);
   let checks = await d.checks(d.workspace.dir, signal);
   if (!checks.ok) {
+    phase('fixer', fixRound);
     fix = await d.fixer.run({ prompt: buildFixerRetryPrompt(failedCheck(checks)), repoDir: d.workspace.dir, sessionId: fix.sessionId ?? undefined, findings: majors.length, signal });
+    phase('checks', fixRound);
     checks = await d.checks(d.workspace.dir, signal);
   }
+  phase('publishing', fixRound);
   save('fix.json', { fix: fix.report, checks });
 
   if (await d.workspace.commitAll(`Fix review round ${round} on #${pr.number}`)) await d.workspace.push(pr.headRefName);

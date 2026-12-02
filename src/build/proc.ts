@@ -76,6 +76,8 @@ export interface RunOptions {
   signal?: AbortSignal;
   /** Cap on captured stdout/stderr, each. Older output is dropped. */
   maxOutputBytes?: number;
+  /** Called with each complete stdout line as it arrives. */
+  onStdoutLine?: (line: string) => void;
 }
 
 export interface RunResult {
@@ -157,7 +159,15 @@ export function run(cmd: string, args: string[], opts: RunOptions): Promise<RunR
       const next = buf + chunk.toString('utf8');
       return next.length > max ? next.slice(next.length - max) : next;
     };
-    child.stdout.on('data', (c: Buffer) => (stdout = keepTail(stdout, c)));
+    let partial = '';
+    child.stdout.on('data', (c: Buffer) => {
+      stdout = keepTail(stdout, c);
+      if (!opts.onStdoutLine) return;
+      partial += c.toString('utf8');
+      const lines = partial.split('\n');
+      partial = lines.pop() ?? '';
+      for (const line of lines) if (line.trim()) opts.onStdoutLine(line);
+    });
     child.stderr.on('data', (c: Buffer) => (stderr = keepTail(stderr, c)));
     child.on('error', (err) => {
       stderr += `\n[spawn error] ${err.message}`;

@@ -63,6 +63,8 @@ export interface GitHubIssues {
   createIssue(input: { title: string; body: string; labels?: string[] }): Promise<Issue>;
   /** Open `ready-for-agent` issues with no open blockers, lowest number first. */
   listReady(): Promise<Issue[]>;
+  /** Open issues waiting for answers (factory:needs-feedback). */
+  listWaiting(): Promise<Issue[]>;
   claim(issue: number): Promise<void>;
   askForFeedback(issue: number, question: string): Promise<void>;
   /** Issues waiting on feedback where a human has commented since the factory's last comment. Moves them back to ready. */
@@ -146,6 +148,8 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
       }
       return ready;
     },
+
+    listWaiting: () => listByLabel(LABELS.needsFeedback.name),
 
     async claim(issue) {
       await relabel(issue, LABELS.inProgress.name, [LABELS.ready.name]);

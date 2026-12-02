@@ -134,6 +134,8 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
 }
 
 export interface ReviewerOptions {
+  /** Sees every agent event, for the dashboard. */
+  observe?: (raw: string) => void;
   env: Record<string, string>;
   timeoutMs: number;
   model?: string;
@@ -165,7 +167,7 @@ export function createReviewer(o: ReviewerOptions): Reviewer {
     async review(input, repoDir, signal) {
       let reason: string | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const r = await runAgent({ cwd: repoDir, prompt: buildReviewerPrompt(input, reason), args: reviewerArgs(o), env: o.env, timeoutMs: o.timeoutMs, signal, bin: o.bin });
+        const r = await runAgent({ cwd: repoDir, prompt: buildReviewerPrompt(input, reason), args: reviewerArgs(o), env: o.env, timeoutMs: o.timeoutMs, signal, bin: o.bin, onEvent: o.observe });
         try {
           return checkReview(r.structured);
         } catch (err) {

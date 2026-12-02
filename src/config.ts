@@ -26,6 +26,10 @@ export interface Config {
   reviewerModel: string;
   fixerModel: string;
   sandbox: SandboxMode;
+  /** When set, the factory only takes these issues and reviews only their PRs. */
+  onlyIssues: number[] | null;
+  dashboardHost: string;
+  dashboardPort: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -64,6 +68,9 @@ export const FACTORY_ENV_KEYS = [
   'FIXER_TIMEOUT_MS',
   'REVIEWER_MODEL',
   'FIXER_MODEL',
+  'ONLY_ISSUES',
+  'DASHBOARD_HOST',
+  'DASHBOARD_PORT',
   'GH_TOKEN',
   'GITHUB_TOKEN',
 ] as const;
@@ -79,6 +86,11 @@ export function loadConfig(env: Env = process.env): Config {
     throw new Error(`Config: CODER_SANDBOX must be "required" or "off", got "${sandbox}"`);
   }
   const min = 60_000;
+  const only = str(env, 'ONLY_ISSUES', '')
+    .split(',')
+    .map((x) => x.trim().replace(/^#/, ''))
+    .filter(Boolean);
+  if (only.some((x) => !/^\d+$/.test(x))) throw new Error(`Config: ONLY_ISSUES must be issue numbers, got "${env['ONLY_ISSUES']}"`);
   return {
     repo: str(env, 'GITHUB_REPO', 'things-we-share/picnic'),
     workDir: resolve(str(env, 'FACTORY_WORK_DIR', join(homedir(), 'factory-work'))),
@@ -97,5 +109,8 @@ export function loadConfig(env: Env = process.env): Config {
     reviewerModel: str(env, 'REVIEWER_MODEL', ''),
     fixerModel: str(env, 'FIXER_MODEL', ''),
     sandbox,
+    onlyIssues: only.length > 0 ? only.map(Number) : null,
+    dashboardHost: str(env, 'DASHBOARD_HOST', '127.0.0.1'),
+    dashboardPort: num(env, 'DASHBOARD_PORT', 4870),
   };
 }

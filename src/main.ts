@@ -6,17 +6,33 @@ import { createClaudeCoder } from './build/coder.js';
 import { productEnv, run } from './build/proc.js';
 import { createValidator } from './build/validator.js';
 import { loadConfig, loadDotEnv } from './config.js';
+import { startDashboard } from './dashboard/server.js';
 import { createFixer } from './review/fixer.js';
 import { createReviewer } from './review/reviewer.js';
 import { createRunner } from './runner.js';
+import { describeAgentEvent, FactoryStatus } from './status.js';
 import { createWorkspace } from './workspace.js';
 
-/** `npm start` runs forever; `npm start -- --once` does one pass and exits (for trying it out). */
+/**
+ * `npm start`: the dashboard plus the poll loop, forever. The factory starts off; turn
+ * it on from the dashboard. `npm run once`: one tick, even when off, then exit.
+ */
 async function main(): Promise<void> {
   loadDotEnv();
   const config = loadConfig();
   const once = process.argv.includes('--once');
-  const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
+
+  const blockers: string[] = [];
+  if (!process.env['CODER_CLAUDE_CODE_OAUTH_TOKEN']?.trim() && !process.env['CODER_ANTHROPIC_API_KEY']?.trim()) {
+    blockers.push('the agents have no credentials. Set CODER_CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or CODER_ANTHROPIC_API_KEY in .env, then restart the factory.');
+  }
+  const warnings = config.sandbox === 'off' ? ['Running without the OS sandbox (CODER_SANDBOX=off). See FACTORY.md "Safety".'] : [];
+  const status = new FactoryStatus({ repo: config.repo, stateFile: join(config.workDir, 'state.json'), onlyIssues: config.onlyIssues, blockers, warnings });
+  const log = (m: string) => {
+    console.log(`${new Date().toISOString()} ${m}`);
+    status.event(m);
+  };
+  const observe = (raw: string) => status.activity(describeAgentEvent(raw), raw);
 
   const agentHome = join(config.workDir, 'agent-home');
   mkdirSync(agentHome, { recursive: true });
@@ -36,41 +52,57 @@ async function main(): Promise<void> {
     workspace: createWorkspace({ repo: config.repo, dir: join(config.workDir, config.repo.split('/')[1]!) }),
     runsDir: join(config.workDir, 'runs'),
     log,
+    status,
     loop: {
       maxRounds: config.maxRounds,
-      coder: createClaudeCoder({ sandbox: config.sandbox, env, timeoutMs: config.coderTimeoutMs, model: config.coderModel || undefined }),
+      coder: createClaudeCoder({ sandbox: config.sandbox, env, timeoutMs: config.coderTimeoutMs, model: config.coderModel || undefined, observe }),
       checks,
-      validator: createValidator({ env, timeoutMs: config.validatorTimeoutMs, model: config.validatorModel || undefined }),
+      validator: createValidator({ env, timeoutMs: config.validatorTimeoutMs, model: config.validatorModel || undefined, observe }),
       log,
     },
     review: {
       maxFixRounds: config.maxFixRounds,
       checks,
-      reviewer: createReviewer({ env, timeoutMs: config.reviewerTimeoutMs, model: config.reviewerModel || undefined }),
-      fixer: createFixer({ sandbox: config.sandbox, env, timeoutMs: config.fixerTimeoutMs, model: config.fixerModel || undefined }),
+      reviewer: createReviewer({ env, timeoutMs: config.reviewerTimeoutMs, model: config.reviewerModel || undefined, observe }),
+      fixer: createFixer({ sandbox: config.sandbox, env, timeoutMs: config.fixerTimeoutMs, model: config.fixerModel || undefined, observe }),
     },
   });
 
   const controller = new AbortController();
+  let wake: () => void = () => {};
+  status.onSwitch(() => wake());
   const stop = () => {
     log('stopping');
     controller.abort();
+    wake();
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 
-  log(`factory on ${config.repo}, work dir ${config.workDir}, sandbox ${config.sandbox}`);
+  const dashboard = once ? null : await startDashboard(status, { host: config.dashboardHost, port: config.dashboardPort });
+  log(`factory on ${config.repo}, sandbox ${config.sandbox}${config.onlyIssues ? `, only issues ${config.onlyIssues.join(', ')}` : ''}, ${status.isOn() ? 'ON' : 'off'}`);
+  if (dashboard) log(`dashboard: ${dashboard.url}`);
+
   while (!controller.signal.aborted) {
     let worked: string | null = null;
     try {
-      worked = await runner.tick(controller.signal);
+      worked = await runner.tick(controller.signal, once);
     } catch (err) {
       log(`tick failed: ${err instanceof Error ? err.message : String(err)}`);
     }
     if (once) break;
-    // Straight on to the next issue after finishing one; otherwise wait.
-    if (worked === null) await new Promise((r) => setTimeout(r, config.pollMs));
+    // Straight on to the next job after finishing one; otherwise wait, or wake when switched on.
+    if (worked === null) {
+      await new Promise<void>((r) => {
+        const t = setTimeout(r, config.pollMs);
+        wake = () => {
+          clearTimeout(t);
+          r();
+        };
+      });
+    }
   }
+  await dashboard?.close();
 }
 
 main().catch((err) => {
