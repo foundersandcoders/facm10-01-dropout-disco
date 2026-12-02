@@ -248,7 +248,9 @@ export class FactoryStatus {
       },
       event: (raw) => {
         applyAgentEvent(info, raw, seenMessages, this.o.contextWindow);
-        this.activity(describeAgentEvent(raw), raw);
+        // Paths inside the agent's own folder read better without it.
+        const text = describeAgentEvent(raw);
+        this.activity(info.cwd ? text.split(`${info.cwd}/`).join('') : text, raw);
       },
       exited: (ok) => {
         if (info.state !== 'running') return;
@@ -324,7 +326,8 @@ export function applyAgentEvent(info: AgentInfo, raw: string, seenMessages: Set<
     for (const c of msg.content ?? []) {
       if (c['type'] === 'tool_use') {
         info.toolCalls++;
-        info.lastTool = describeTool(String(c['name'] ?? 'tool'), (c['input'] ?? {}) as Record<string, unknown>);
+        const tool = describeTool(String(c['name'] ?? 'tool'), (c['input'] ?? {}) as Record<string, unknown>);
+        info.lastTool = info.cwd ? tool.split(`${info.cwd}/`).join('') : tool;
       }
     }
     return;
