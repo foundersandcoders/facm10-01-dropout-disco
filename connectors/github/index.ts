@@ -72,6 +72,16 @@ export interface PullRequest {
   labels: string[];
 }
 
+/** A Cloudflare build that GitHub records against a commit, with the link to its log. */
+export interface BuildLink {
+  name: string;
+  /** queued, in_progress or completed. */
+  status: string;
+  /** success, failure and so on once completed, else null. */
+  conclusion: string | null;
+  url: string;
+}
+
 export interface GitHubIssues {
   ensureLabels(): Promise<void>;
   createIssue(input: { title: string; body: string; labels?: string[] }): Promise<Issue>;
@@ -98,6 +108,8 @@ export interface GitHubIssues {
   commentPr(pr: number, body: string): Promise<void>;
   markPrDraft(pr: number): Promise<void>;
   setPrBody(pr: number, body: string): Promise<void>;
+  /** Cloudflare builds of a commit, from its GitHub check runs. Opening the link needs a Cloudflare login. */
+  getBuildLinks(sha: string): Promise<BuildLink[]>;
   /** Takes the factory:review label off, once the requested review has started. */
   clearReviewRequest(pr: number): Promise<void>;
 }
@@ -267,6 +279,11 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
 
     async setPrBody(pr, body) {
       await gh(['pr', 'edit', String(pr), '-R', repo, '--body', body]);
+    },
+
+    async getBuildLinks(sha) {
+      const out = await gh(['api', `repos/${repo}/commits/${sha}/check-runs`, '--jq', '[.check_runs[] | select((.details_url // "") | contains("dash.cloudflare.com")) | {name, status, conclusion, url: .details_url}]']);
+      return JSON.parse(out || '[]') as BuildLink[];
     },
 
     async markPrDraft(pr) {

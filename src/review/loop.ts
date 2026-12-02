@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FACTORY_MARKER, LABELS, type Comment, type GitHubIssues, type PullRequest } from '../../connectors/github/index.js';
+import { FACTORY_MARKER, LABELS, type BuildLink, type Comment, type GitHubIssues, type PullRequest } from '../../connectors/github/index.js';
 import type { ChecksOutcome } from '../build/checks.js';
 import type { Logger } from '../build/loop.js';
 import { parseClosedIssue, parseSpecPath, toWorkItem, type WorkItem } from '../issue.js';
@@ -64,7 +64,19 @@ export function readHistory(comments: Comment[]): ReviewHistory {
 /** Factory PRs come from `factory/` branches; only those get a fixer. */
 export const isFactoryPr = (pr: PullRequest) => pr.headRefName.startsWith('factory/');
 
-export function reviewComment(o: { review: Review; sha: string; round: number; fixing: boolean; capReached: boolean; factoryPr: boolean; blocked?: boolean }): string {
+/**
+ * Where to see the Cloudflare build of this commit, so a person checking a deploy does not
+ * have to hunt for it. null means GitHub could not be asked.
+ */
+export function buildLine(sha: string, builds: BuildLink[] | null): string {
+  const short = sha.slice(0, 7);
+  if (builds === null) return `**Cloudflare build:** could not ask GitHub for the build of commit ${short}. Look under the PR's checks.`;
+  if (builds.length === 0) return `**Cloudflare build:** none recorded for commit ${short} yet. Look under the PR's checks once it starts.`;
+  const links = builds.map((b) => `[${b.name}](${b.url}) (${b.conclusion ?? b.status.replace('_', ' ')})`).join(', ');
+  return `**Cloudflare build** of commit ${short} (\`${sha}\`): ${links}. Opening it needs a Cloudflare login; the build log's \`WORKERS_CI_COMMIT_SHA\` line should match this commit.`;
+}
+
+export function reviewComment(o: { review: Review; sha: string; round: number; fixing: boolean; capReached: boolean; factoryPr: boolean; blocked?: boolean; builds?: BuildLink[] | null }): string {
   const majors = o.review.findings.filter((f) => f.severity === 'major');
   const minors = o.review.findings.filter((f) => f.severity === 'minor');
   const lines = [reviewMarker(o.sha, o.round), `**Factory review, round ${o.round}** (commit ${o.sha.slice(0, 7)})`, '', o.review.summary.trim(), ''];
@@ -83,8 +95,9 @@ export function reviewComment(o: { review: Review; sha: string; round: number; f
     lines.push('**No major findings.**', '');
   }
   if (minors.length > 0) {
-    lines.push(`<details><summary>Minor (${minors.length}): not acted on</summary>`, '', ...minors.map((f) => `- ${formatFinding(f, 0).replace(/^0\. /, '')}`), '', '</details>');
+    lines.push(`<details><summary>Minor (${minors.length}): not acted on</summary>`, '', ...minors.map((f) => `- ${formatFinding(f, 0).replace(/^0\. /, '')}`), '', '</details>', '');
   }
+  if (o.builds !== undefined) lines.push(buildLine(o.sha, o.builds));
   return lines.join('\n').trim();
 }
 
@@ -170,19 +183,23 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
   d.log(`PR #${pr.number} review round ${round}`);
   phase('reviewer', round);
   const feedback = await d.github.getPrFeedback(pr.number);
+  // Always link the Cloudflare build: people checking a deploy need it, and agents cannot open it.
+  const builds = await Promise.resolve()
+    .then(() => d.github.getBuildLinks(pr.headRefOid))
+    .catch(() => null);
   const review = await d.reviewer.review({ pr, item, history: history.comments, feedback }, d.workspace.dir, signal);
   save('review.json', review);
   const majors = review.findings.filter((f) => f.severity === 'major');
   const capReached = history.fixes >= d.maxFixRounds && !requested;
   const fixing = majors.length > 0 && factoryPr && !capReached && !history.blocked;
-  await d.github.commentPr(pr.number, reviewComment({ review, sha: pr.headRefOid, round, fixing, capReached, factoryPr, blocked: history.blocked }));
+  await d.github.commentPr(pr.number, reviewComment({ review, sha: pr.headRefOid, round, fixing, capReached, factoryPr, blocked: history.blocked, builds }));
   d.log(`PR #${pr.number}: ${majors.length} major, ${review.findings.length - majors.length} minor${fixing ? '; fixing' : ''}`);
   if (!fixing) return;
 
   // Fresh fixer; one retry in the same session if the checks fail.
   const fixRound = history.fixes + 1;
   phase('fixer', fixRound);
-  let fix = await d.fixer.run({ prompt: buildFixerPrompt(pr.number, item, majors, feedback, pr.body), repoDir: d.workspace.dir, findings: majors.length, signal });
+  let fix = await d.fixer.run({ prompt: buildFixerPrompt(pr.number, item, majors, feedback, pr.body, buildLine(pr.headRefOid, builds)), repoDir: d.workspace.dir, findings: majors.length, signal });
   phase('checks', fixRound);
   let checks = await d.checks(d.workspace.dir, signal);
   if (!checks.ok) {

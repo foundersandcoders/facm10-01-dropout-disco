@@ -11,6 +11,13 @@ function fakeGh(responses: (args: string[]) => string) {
 }
 
 describe('GitHub issues connector', () => {
+  it('reads Cloudflare build links from the commit check runs', async () => {
+    const { gh, calls } = fakeGh(() => '[{"name":"Workers Builds: picnic","status":"completed","conclusion":"success","url":"https://dash.cloudflare.com/b"}]');
+    const links = await createGitHubIssues({ repo: 'o/r', gh }).getBuildLinks('abc');
+    expect(calls[0]?.slice(0, 2)).toEqual(['api', 'repos/o/r/commits/abc/check-runs']);
+    expect(links).toEqual([{ name: 'Workers Builds: picnic', status: 'completed', conclusion: 'success', url: 'https://dash.cloudflare.com/b' }]);
+  });
+
   it('claims by swapping ready for in-progress and assigning itself', async () => {
     const { gh, calls } = fakeGh(() => '');
     await createGitHubIssues({ repo: 'o/r', gh }).claim(4);

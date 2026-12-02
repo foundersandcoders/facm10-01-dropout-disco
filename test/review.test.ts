@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { FACTORY_MARKER, type Comment, type Feedback, type GitHubIssues, type PullRequest } from '../connectors/github/index.js';
 import type { ChecksOutcome } from '../src/build/checks.js';
 import { buildFixerPrompt, type Fixer } from '../src/review/fixer.js';
-import { fixMarker, prsToReview, readHistory, reviewComment, reviewMarker, reviewPr, type ReviewDeps } from '../src/review/loop.js';
+import { buildLine, fixMarker, prsToReview, readHistory, reviewComment, reviewMarker, reviewPr, type ReviewDeps } from '../src/review/loop.js';
 import { buildReviewerPrompt, checkReview, type Finding, type Review } from '../src/review/reviewer.js';
 import type { Workspace } from '../src/workspace.js';
 
@@ -41,6 +41,7 @@ function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullReq
     markPrDraft: async (n: number) => void events.push(`draft ${n}`),
     setPrBody: async (n: number, body: string) => void events.push(`body ${n}: ${body.split('\n')[0]} | ${body.includes('Issue: Closes #5') ? 'closes #5' : 'NO CLOSES'}`),
     clearReviewRequest: async (n: number) => void events.push(`clear ${n}`),
+    getBuildLinks: async () => [{ name: 'Workers Builds: picnic', status: 'completed', conclusion: 'success', url: 'https://dash.cloudflare.com/x/builds/1' }],
   } as unknown as GitHubIssues;
   const workspace: Workspace = {
     dir: '/repo',
@@ -189,6 +190,32 @@ describe('blocked fixer', () => {
 
   it('shows the reviewer the PR description', () => {
     expect(buildReviewerPrompt({ pr: pr({ body: 'Checked: local build shows abc1234' }), item: null, history: [], feedback: [] })).toContain('Checked: local build shows abc1234');
+  });
+});
+
+describe('Cloudflare build link', () => {
+  it('puts the build link in every review comment and in the fixer prompt', async () => {
+    const { deps, target, fixerPrompts } = harness({ review: { summary: 'S.', findings: [finding('major', 'X.')] } });
+    const posted: string[] = [];
+    const commentPr = deps.github.commentPr;
+    deps.github.commentPr = async (n, body) => { posted.push(body); await commentPr(n, body); };
+    await reviewPr(target, readHistory([]), deps, signal);
+    expect(posted[0]).toContain('[Workers Builds: picnic](https://dash.cloudflare.com/x/builds/1) (success)');
+    expect(posted[0]).toContain('aaaaaaa1111111');
+    expect(fixerPrompts[0]!.prompt).toContain('https://dash.cloudflare.com/x/builds/1');
+  });
+
+  it('still reviews, and says so, when GitHub cannot be asked', async () => {
+    const { deps, target } = harness({ review: { summary: 'S.', findings: [] } });
+    const posted: string[] = [];
+    deps.github.getBuildLinks = async () => { throw new Error('gh down'); };
+    deps.github.commentPr = async (_n, body) => void posted.push(body);
+    await reviewPr(target, readHistory([]), deps, signal);
+    expect(posted[0]).toContain('could not ask GitHub');
+  });
+
+  it('says when there is no build yet', () => {
+    expect(buildLine('abcdef123', [])).toContain('none recorded for commit abcdef1');
   });
 });
 

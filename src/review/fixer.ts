@@ -90,7 +90,7 @@ export function formatFinding(f: Finding, n: number): string {
   return `${n}. \`${where}\`: ${f.problem} Why: ${f.why} Suggested fix: ${f.fix}`;
 }
 
-export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors: Finding[], feedback: Feedback[] = [], currentDescription = ''): string {
+export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors: Finding[], feedback: Feedback[] = [], currentDescription = '', build = ''): string {
   return [
     `You are fixing pull request #${prNumber} on Picnic. Its branch is checked out in this directory.`,
     item ? `It delivers issue #${item.number}, "${item.title}", and the OpenSpec change ${item.specPath ?? 'that the issue links to'}.` : '',
@@ -113,6 +113,8 @@ export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors
     '- Work only inside this directory. Do not commit, branch or push. The factory does that.',
     '- Before you finish, run `pnpm format`, then `pnpm check` and `pnpm test:e2e`, and fix every failure.',
     '',
+    '',
+    build ? `If a finding needs a person to check the Cloudflare build or deploy, you cannot open it, but put this link in your note and in "Owner must do" so they can: ${build.replace(/\*\*/g, '')}` : '',
     '',
     'Last task: update the PR description. It becomes the commit message on main, so it must describe the whole PR as it is after your fix, not only your fix. Start from the current description below. Remove anything no longer true (for example an "Owner must do" step that is already done, or a file that is gone), add what your fix changed, and keep everything still true. Fill `description` with the template parts; the factory adds the Spec and Issue lines.',
     '',
