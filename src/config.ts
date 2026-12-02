@@ -1,32 +1,25 @@
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 
-export type ChannelName = 'fake' | 'telegram' | 'whatsapp';
+export type SandboxMode = 'required' | 'off';
 
 export interface Config {
-  anthropicApiKey: string;
-  intakeModel: string;
-  channel: ChannelName;
-  telegramBotToken: string;
-  /** Optional. When set, the telegram adapter only listens to this group chat. */
-  telegramChatId: string;
-  /** Sender ids. `['*']` allows everyone; empty allows nobody. */
-  allowedSenders: string[];
-  debounceMs: number;
-  debounceMaxMs: number;
+  /** Product repo on GitHub, owner/name. Its issues are the factory's only input. */
+  repo: string;
+  /** Where the factory keeps its clone, the agents' home and run logs. Outside /workspace. */
+  workDir: string;
+  /** Directory holding the `node` the product needs (picnic wants Node 24+). Prepended to PATH for product commands. */
+  productNodeBin: string;
   maxRounds: number;
-  passThreshold: number;
-  maxOutboundPerHour: number;
-  /** Absolute path of the product repo. */
-  productDir: string;
-  previewPort: number;
-  previewUrl: string;
-  /** Absolute path, or ':memory:'. */
-  dbPath: string;
-  /** Fake channel: transcript to replay (absolute path). */
-  fakeTranscript: string;
-  /** Fake channel: time multiplier. 100 means 1s of transcript takes 10ms. */
-  fakeSpeed: number;
+  /** How often the runner looks for work, in ms. */
+  pollMs: number;
+  coderTimeoutMs: number;
+  validatorTimeoutMs: number;
+  checksTimeoutMs: number;
+  coderModel: string;
+  validatorModel: string;
+  sandbox: SandboxMode;
 }
 
 type Env = Record<string, string | undefined>;
@@ -35,7 +28,7 @@ function num(env: Env, key: string, fallback: number): number {
   const raw = env[key];
   if (raw === undefined || raw.trim() === '') return fallback;
   const n = Number(raw);
-  if (!Number.isFinite(n)) throw new Error(`Config: ${key} must be a number, got "${raw}"`);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`Config: ${key} must be a positive number, got "${raw}"`);
   return n;
 }
 
@@ -44,70 +37,49 @@ function str(env: Env, key: string, fallback: string): string {
   return raw === undefined || raw.trim() === '' ? fallback : raw.trim();
 }
 
+/**
+ * Every variable the factory reads. None of them is passed to the coder, the validator
+ * or the product's own scripts (see `childEnv`).
+ */
+export const FACTORY_ENV_KEYS = [
+  'GITHUB_REPO',
+  'FACTORY_WORK_DIR',
+  'PRODUCT_NODE_BIN',
+  'MAX_ROUNDS',
+  'POLL_MS',
+  'CODER_TIMEOUT_MS',
+  'VALIDATOR_TIMEOUT_MS',
+  'CHECKS_TIMEOUT_MS',
+  'CODER_MODEL',
+  'VALIDATOR_MODEL',
+  'CODER_SANDBOX',
+  'GH_TOKEN',
+  'GITHUB_TOKEN',
+] as const;
+
 /** Loads `.env` from the current directory into process.env, if present. Existing vars win. */
 export function loadDotEnv(path = '.env'): void {
   if (existsSync(path)) process.loadEnvFile(path);
 }
 
 export function loadConfig(env: Env = process.env): Config {
-  const channel = str(env, 'CHANNEL', 'fake');
-  if (channel !== 'fake' && channel !== 'telegram' && channel !== 'whatsapp') {
-    throw new Error(`Config: CHANNEL must be fake, telegram or whatsapp, got "${channel}"`);
+  const sandbox = str(env, 'CODER_SANDBOX', 'required');
+  if (sandbox !== 'required' && sandbox !== 'off') {
+    throw new Error(`Config: CODER_SANDBOX must be "required" or "off", got "${sandbox}"`);
   }
-  const dbPath = str(env, 'DB_PATH', './data/factory.db');
-  const previewPort = num(env, 'PREVIEW_PORT', 4173);
-  const passThreshold = num(env, 'PASS_THRESHOLD', 0.8);
-  if (passThreshold < 0 || passThreshold > 1) {
-    throw new Error(`Config: PASS_THRESHOLD must be between 0 and 1, got ${passThreshold}`);
-  }
+  const min = 60_000;
   return {
-    anthropicApiKey: str(env, 'ANTHROPIC_API_KEY', ''),
-    intakeModel: str(env, 'INTAKE_MODEL', 'claude-opus-5-5'),
-    channel,
-    telegramBotToken: str(env, 'TELEGRAM_BOT_TOKEN', ''),
-    telegramChatId: str(env, 'TELEGRAM_CHAT_ID', ''),
-    allowedSenders: str(env, 'ALLOWED_SENDERS', '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
-    debounceMs: num(env, 'DEBOUNCE_MS', 90_000),
-    debounceMaxMs: num(env, 'DEBOUNCE_MAX_MS', 300_000),
-    maxRounds: num(env, 'MAX_ROUNDS', 3),
-    passThreshold,
-    maxOutboundPerHour: num(env, 'MAX_OUTBOUND_PER_HOUR', 12),
-    productDir: resolve(str(env, 'PRODUCT_DIR', './product')),
-    previewPort,
-    previewUrl: str(env, 'PREVIEW_URL', `http://localhost:${previewPort}`),
-    dbPath: dbPath === ':memory:' ? dbPath : resolve(dbPath),
-    fakeTranscript: resolve(str(env, 'FAKE_TRANSCRIPT', 'test/transcripts/basic.jsonl')),
-    fakeSpeed: num(env, 'FAKE_SPEED', 100),
+    repo: str(env, 'GITHUB_REPO', 'things-we-share/picnic'),
+    workDir: resolve(str(env, 'FACTORY_WORK_DIR', join(homedir(), 'factory-work'))),
+    productNodeBin: resolve(str(env, 'PRODUCT_NODE_BIN', join(homedir(), '.local/opt/node24/bin'))),
+    maxRounds: Math.floor(num(env, 'MAX_ROUNDS', 3)),
+    pollMs: num(env, 'POLL_MS', min),
+    // Tripled from the chat-era factory: picnic issues are much bigger than SPEC.md edits.
+    coderTimeoutMs: num(env, 'CODER_TIMEOUT_MS', 45 * min),
+    validatorTimeoutMs: num(env, 'VALIDATOR_TIMEOUT_MS', 45 * min),
+    checksTimeoutMs: num(env, 'CHECKS_TIMEOUT_MS', 30 * min),
+    coderModel: str(env, 'CODER_MODEL', ''),
+    validatorModel: str(env, 'VALIDATOR_MODEL', ''),
+    sandbox,
   };
 }
-
-export function isAllowedSender(config: Pick<Config, 'allowedSenders'>, senderId: string): boolean {
-  return config.allowedSenders.includes('*') || config.allowedSenders.includes(senderId);
-}
-
-/**
- * Names of env vars that must never reach the coder or validator child processes
- * (FACTORY.md section 7: "no factory secrets in its environment").
- */
-export const FACTORY_ENV_KEYS = [
-  'ANTHROPIC_API_KEY',
-  'INTAKE_MODEL',
-  'CHANNEL',
-  'TELEGRAM_BOT_TOKEN',
-  'TELEGRAM_CHAT_ID',
-  'ALLOWED_SENDERS',
-  'DEBOUNCE_MS',
-  'DEBOUNCE_MAX_MS',
-  'MAX_ROUNDS',
-  'PASS_THRESHOLD',
-  'MAX_OUTBOUND_PER_HOUR',
-  'PRODUCT_DIR',
-  'PREVIEW_PORT',
-  'PREVIEW_URL',
-  'DB_PATH',
-  'FAKE_TRANSCRIPT',
-  'FAKE_SPEED',
-] as const;

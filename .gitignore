@@ -1,11 +1,2 @@
-node_modules/
+node_modules
 .env
-*.db
-*.db-shm
-*.db-wal
-data/
-# The product is its own git repo (FACTORY.md section 3).
-product/
-preview/current/*
-!preview/current/.gitkeep
-scenarios/current.json

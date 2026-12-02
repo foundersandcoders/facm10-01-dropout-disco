@@ -1,8 +1,7 @@
 import { createServer, type Server } from 'node:http';
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, createReadStream } from 'node:fs';
+import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import type { Logger } from './types.js';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -101,71 +100,4 @@ export function serveStatic(dir: string, port: number, host = '127.0.0.1'): Prom
       });
     });
   });
-}
-
-/** Replaces the contents of `previewDir` with `distDir`. `.gitkeep` survives. */
-export function replacePreviewDir(distDir: string, previewDir: string): void {
-  if (!existsSync(join(distDir, 'index.html'))) {
-    throw new Error(`build output has no index.html: ${distDir}`);
-  }
-  mkdirSync(previewDir, { recursive: true });
-  for (const entry of readdirSync(previewDir)) {
-    if (entry === '.gitkeep') continue;
-    rmSync(join(previewDir, entry), { recursive: true, force: true });
-  }
-  cpSync(distDir, previewDir, { recursive: true });
-}
-
-export interface Preview {
-  /** Copies a passing build into the preview directory and makes sure it is being served. */
-  publish(distDir: string): Promise<void>;
-  /** The port actually bound, or null while the server is not up. */
-  port(): number | null;
-  /** Resolves once the initial listen attempt has finished (either way). */
-  ready(): Promise<void>;
-  stop(): Promise<void>;
-}
-
-/**
- * Serves `previewDir` on `port` for the life of the process, starting right away so
- * that the last passing build of an earlier run stays reachable. If the port is taken
- * the error is logged and the next `publish` tries again; the factory keeps running.
- */
-export function createPreview(opts: { previewDir: string; port: number; host?: string; log?: Logger }): Preview {
-  const log = opts.log ?? (() => {});
-  let server: StaticServer | null = null;
-  let stopped = false;
-
-  const start = async (): Promise<void> => {
-    if (server || stopped) return;
-    try {
-      mkdirSync(opts.previewDir, { recursive: true });
-      const s = await serveStatic(opts.previewDir, opts.port, opts.host ?? '0.0.0.0');
-      if (stopped) await s.close();
-      else server = s;
-    } catch (err) {
-      log(`[preview] cannot serve on port ${opts.port}: ${(err as Error).message}`);
-    }
-  };
-  let starting: Promise<void> = start();
-
-  return {
-    async publish(distDir) {
-      replacePreviewDir(distDir, opts.previewDir);
-      await starting;
-      if (!server) {
-        starting = start();
-        await starting;
-      }
-    },
-    port: () => server?.port ?? null,
-    ready: () => starting,
-    async stop() {
-      stopped = true;
-      await starting;
-      const s = server;
-      server = null;
-      if (s) await s.close();
-    },
-  };
 }

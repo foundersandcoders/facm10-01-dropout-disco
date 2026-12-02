@@ -56,6 +56,10 @@ export interface GitHubIssues {
   collectFeedback(): Promise<{ issue: Issue; replies: Comment[] }[]>;
   comment(issue: number, body: string): Promise<void>;
   getComments(issue: number): Promise<Comment[]>;
+  /** Removes the factory's working labels, so the issue waits for a human to re-label it. */
+  release(issue: number): Promise<void>;
+  /** Opens a pull request for `branch`, or updates the one already open. `draft` is kept in sync both ways. */
+  upsertPullRequest(input: { branch: string; title: string; body: string; draft: boolean }): Promise<string>;
 }
 
 /** Marker the factory puts in its own comments, so it can tell them from human ones even when posting as a shared account. */
@@ -150,5 +154,26 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
 
     comment,
     getComments,
+
+    async release(issue) {
+      await gh(['issue', 'edit', String(issue), '-R', repo, '--remove-label', LABELS.inProgress.name, '--remove-label', LABELS.needsFeedback.name]);
+    },
+
+    async upsertPullRequest({ branch, title, body, draft }) {
+      const open = JSON.parse(await gh(['pr', 'list', '-R', repo, '--head', branch, '--state', 'open', '--json', 'number,url,isDraft'])) as {
+        number: number;
+        url: string;
+        isDraft: boolean;
+      }[];
+      const pr = open[0];
+      if (!pr) {
+        const out = await gh(['pr', 'create', '-R', repo, '--base', 'main', '--head', branch, '--title', title, '--body', body, ...(draft ? ['--draft'] : [])]);
+        return out.trim().split('\n').pop()!.trim();
+      }
+      await gh(['pr', 'edit', String(pr.number), '-R', repo, '--title', title, '--body', body]);
+      if (pr.isDraft && !draft) await gh(['pr', 'ready', String(pr.number), '-R', repo]);
+      if (!pr.isDraft && draft) await gh(['pr', 'ready', String(pr.number), '-R', repo, '--undo']);
+      return pr.url;
+    },
   };
 }

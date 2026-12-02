@@ -1,158 +1,94 @@
-# Chat-driven software factory: master spec
+# The factory
 
-## 1. What this is
+The factory builds [things-we-share/picnic](https://github.com/things-we-share/picnic) from its GitHub issues.
+People write the requirements in OpenSpec and slice them into issues. The factory takes one issue at a time, has a coding agent build it, checks the result, and opens a pull request.
+People review and merge. The factory never merges.
 
-A system that builds and keeps rebuilding one web app from a group chat. People in the
-chat act as product owners. They never write or review code. The factory:
+## Rules
 
-- reads every message, and turns instructions into changes to a written spec
-- builds the app from the spec with a headless coding agent
-- validates the build against scenarios the coding agent cannot see
-- loops until the build passes or a round limit is hit
-- posts a preview link, open product decisions, and conflicts back to the chat
+1. **GitHub issues are the only input.** No chat. Everything a developer wants the factory to know goes in an issue or a comment on one.
+2. **Picnic's rules win.** The coder reads picnic's `AGENTS.md`, `ARCHITECTURE.md`, `CODING_STANDARDS.md` and the OpenSpec change the issue links to. The pull request follows picnic's template.
+3. **One issue at a time.** The next one starts when the current one has a PR or is waiting for answers.
+4. **Questions go in the issue, all at once.** The coder builds everything a question does not block, then asks all its questions in one comment and the issue pauses. Small and technical choices it makes itself and lists under "Decisions" in the PR.
+5. **Every run ends in a PR.** A pass is ready for review. Anything else is a draft that shows the progress so far, with what is still failing.
+6. **The checks are not hidden.** The acceptance criteria are in the issue and the scenarios are in OpenSpec. The coder can see both.
 
-Modelled on StrongDM's Software Factory: specs and hidden scenarios drive a
-build-validate loop; humans stay upstream.
-
-## 2. Rules that must hold
-
-1. Chat messages never go straight to the coder. They change the spec; the spec drives builds.
-2. The factory never blocks on a human. For any product question it takes a default,
-   records it as an assumed decision, keeps building, and asks in the chat.
-3. First reply acts: the first clear answer to a decision confirms it.
-4. Later corrections stand: anyone can reopen any decision at any time. Nothing is locked.
-5. Everything is heard: every inbound message is logged and classified. Ideas that are
-   not instructions go to a backlog.
-6. Debounce: messages are collected until the chat is quiet for `DEBOUNCE_MS`
-   (default 90000), capped at `DEBOUNCE_MAX_MS` (default 300000), then processed as a batch.
-7. Direct contradiction inside one batch is never resolved by the bot. It raises a
-   conflict (a contested decision), keeps the current behaviour, and asks once.
-8. Opinion is not correction. "Not sure about X" is a concern, logged against the
-   decision. Only a clear instruction changes anything. When unsure, treat as concern.
-9. Scenarios are hidden from the coder. They live outside the product repo and their
-   text is never passed to the coder.
-10. One build at a time.
-11. Only senders in `ALLOWED_SENDERS` are acted on. Others are logged and ignored.
-
-## 3. Target product (v1)
-
-One mobile-first single-page web app: Vite + React + TypeScript, no backend, state in
-localStorage. It lives in `product/`, a separate git repo, with `SPEC.md` at its root.
-Widening the target later means changing the coder prompt and the validator, nothing else.
-
-## 4. Architecture
+## An issue's life
 
 ```
-Channel adapter -> events table -> Intake (debounce -> classify -> apply -> spec writer -> git commit)
-                                        |
-                                   event bus (FactoryEvent)
-                                   /                    \
-                        Build queue                     Reporter -> Channel adapter
-                  coder -> validator -> (loop) -> preview
+ a person adds ready-for-agent
+        │   (the factory only takes issues whose blockers are all closed)
+        ▼
+ factory:in-progress ──► coder ──► picnic's checks ──► browser validator
+        │                  ▲              │ fail              │ fail
+        │                  └──────────────┴───────────────────┘  (up to 3 rounds, same session)
+        │
+        ├─ coder has questions ─► one comment with all of them, draft PR
+        │                         factory:needs-feedback
+        │                         a person replies ─► back to ready-for-agent
+        │
+        ├─ everything passes ───► PR ready for review, comment on the issue, labels removed
+        │
+        ├─ rounds run out ──────► draft PR listing what still fails, labels removed
+        │                         (re-add ready-for-agent to send it back)
+        │
+        └─ crash or box problem ► comment with the error, labels removed
 ```
 
-Modules talk only through the database and the typed event bus in `src/types.ts`.
-Adding a component later means subscribing to the bus, not rewiring existing modules.
+`ready-for-agent` is picnic's own label. The factory adds `factory:in-progress` and `factory:needs-feedback`.
+Each issue gets the branch `factory/issue-<n>`. When an issue comes back after feedback or a failed run, the factory continues on that branch, and the coder reads the whole discussion on the issue.
 
-## 5. Repo layout
+## One round
+
+1. **Coder.** Claude Code, headless, in the factory's clone of picnic. Round 1 gets the issue, its discussion, and pointers to the docs and the spec ([prompt](src/build/coder.ts)). Later rounds resume the same session and get only the failures. It finishes with a structured report: done or needs feedback, the questions, and the parts of picnic's PR template.
+2. **Checks.** The same commands as picnic's CI: `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm test:e2e` ([checks](src/build/checks.ts)). They stop at the first failure, and its output goes back to the coder.
+3. **Validator.** A second agent opens the build on an emulated iPhone 15 in WebKit and judges each acceptance criterion as pass, fail or not checkable ([validator](src/build/validator.ts)). It can read the code for criteria about code. It cannot change anything. It exists because the coder writes picnic's e2e test itself, so a green test alone proves little.
+
+A round passes when the checks pass, the app loads cleanly, and no criterion fails. "Not checkable" items, such as a check on a real phone, go under "Not checked" in the PR.
+
+## Layout
 
 ```
-factory/
-  FACTORY.md  contracts/  briefs/  prompts/
-  src/
-    types.ts            # contract, copied from contracts/types.ts
-    bus.ts              # tiny typed EventEmitter over FactoryEvent
-    config.ts           # env parsing
-    main.ts             # wiring
-    db/                 # schema.sql, client, queries        (orchestrator)
-    channels/           # fake.ts, telegram.ts, whatsapp.ts  (agent C)
-    reporter/           #                                    (agent C)
-    intake/             #                                    (agent A)
-    build/              #                                    (agent B)
-  scenarios/            # runtime workspace for the validator agent; never inside product/
-  preview/current/      # last passing build, served statically
-  test/transcripts/
-product/                # sibling folder, separate git repo, coder's whole world
+connectors/github/   issues, labels, comments and PRs through the gh CLI
+src/
+  main.ts            config and the poll loop (npm start)
+  runner.ts          one issue: claim, branch, loop, push, PR, comment
+  issue.ts           reads the spec link, acceptance criteria and discussion from an issue
+  report.ts          the PR body (picnic's template) and the issue comments
+  workspace.ts       the factory's clone of picnic: branch, commit, push
+  config.ts          environment variables (.env.example)
+  build/
+    loop.ts          coder → checks → validator, up to MAX_ROUNDS
+    coder.ts         coder prompt, tools and report
+    checks.ts        picnic's own checks
+    validator.ts     the browser agent and its report
+    agent.ts         runs the Claude Code CLI headless
+    proc.ts          child processes and their environment
+    serve.ts         serves the built app on a free port
+scripts/doctor.ts    checks the box can run the factory, without calling a model
 ```
 
-## 6. State
+The factory keeps no database. GitHub holds the state: labels, comments, branches and PRs.
+Each run writes every prompt and report to `$FACTORY_WORK_DIR/runs/issue-<n>-<time>/`, so a run can be assessed afterwards.
 
-SQLite, schema in `contracts/schema.sql`. Tables: events, decisions, decision_history,
-backlog, scenarios, builds. The spec itself is `product/SPEC.md`, one git commit per change,
-commit message = one-line summary plus the event ids that caused it.
+## Running it
 
-## 7. Component behaviour
+```
+npm ci
+cp .env.example .env      # set CODER_CLAUDE_CODE_OAUTH_TOKEN or CODER_ANTHROPIC_API_KEY
+npm run doctor            # no model calls: Node 24, sandbox, picnic's checks, serving the build
+npm run once              # one pass: take one issue, then exit
+npm start                 # keep going
+npm run issues -- ready   # what the factory would take next
+```
 
-### Intake (agent A)
-- Per batch, one model call with a forced tool schema returning `IntakeResult`.
-  Context: the batch, the last 30 events, current SPEC.md, all decisions, open backlog.
-  System prompt: `prompts/intake-system.md`.
-- Apply actions to the database in order. Then, if any action changes product behaviour
-  (`new_request`, `confirm_decision`, `correct_decision`, `raise_decision`, `scenario`
-  with a spec note), make a second model call (the spec writer) that takes the current
-  SPEC.md plus those actions and returns the full new SPEC.md. Commit it. Emit `spec_changed`.
-- The spec has fixed sections: Summary, Requirements (numbered), Decisions (id, choice,
-  status), Out of scope. The spec writer must not invent requirements.
-- First message with no SPEC.md: treat `new_request` as the seed, write the first spec,
-  and raise at most 3 decisions for the biggest ambiguities, each with a default.
+It runs in this container. `FACTORY_WORK_DIR` (default `~/factory-work`) holds the clone of picnic, the agents' home and the run logs.
+Picnic needs Node 24. The box has Node 22, so Node 24 is installed in `~/.local/opt/node24` and put on the PATH for product commands only.
 
-### Build loop (agent B)
-- `spec_changed` enqueues a build for that commit. If a build is running, the new one
-  waits; when the running one finishes against an old commit it is marked `stale`,
-  not reported as passed, and the next starts.
-- Coder: headless coding agent, working directory `product/`, write access limited to
-  that folder, no factory secrets in its environment. Prompt: read SPEC.md, make the app
-  satisfy it, keep `npm run build` green, append any product assumption you had to make
-  to `ASSUMPTIONS.md` as `- question | options | what I chose`.
-- After the coder: ingest new lines of ASSUMPTIONS.md as `assumed` decisions and emit
-  `decision_raised` for each.
-- Validator: build and serve the app on a local port. Run a second headless agent with
-  browser automation, working directory `scenarios/`, given the active scenarios and the
-  URL. It must return a `ValidatorReport` as JSON. Score = passed / total.
-- If score < `PASS_THRESHOLD` (default 0.8) and round < `MAX_ROUNDS` (default 3), run the
-  coder again with only the `observed` text of each failure, never the scenario text.
-- On pass: copy the build output to `preview/current/`, emit `build_finished` with
-  `PREVIEW_URL`. On fail after the last round: emit `build_finished` with status failed.
-- No scenarios yet: validator only checks the app builds, loads, and shows no console
-  errors; that counts as a pass with score 1.
+## Safety
 
-### Channels and reporter (agent C)
-- `Channel` interface in types.ts. Implement `fake` (replays a JSONL transcript, prints
-  outbound to stdout, supports a time multiplier) and `telegram` (long polling, group chat).
-  `whatsapp` is a stub that throws "not implemented" with a comment on the chosen library.
-- Every inbound message is written to `events` before anything else happens.
-- Reporter subscribes to the bus and sends:
-  - decision: `D7: Guest mode or login? Going with guest unless told otherwise.`
-  - conflict: `Alex and Jo disagree on D9 (ticked items: bottom vs disappear). Which one? Keeping current behaviour for now.`
-  - build pass: `Build 12 is live: <url>. Score 9/10. Changed: <spec commit summary>.`
-  - build fail: `Build 12 failed after 3 rounds. Stuck on: <observed failures, short>.`
-  - answers to direct questions.
-- Noise limit: at most `MAX_OUTBOUND_PER_HOUR` (default 12) unprompted messages. Decisions
-  raised in the same batch go out as one message. Answers to questions are exempt.
-
-## 8. Config (.env)
-
-`ANTHROPIC_API_KEY, INTAKE_MODEL, CHANNEL (fake|telegram|whatsapp), TELEGRAM_BOT_TOKEN,
-ALLOWED_SENDERS, DEBOUNCE_MS, DEBOUNCE_MAX_MS, MAX_ROUNDS, PASS_THRESHOLD,
-MAX_OUTBOUND_PER_HOUR, PRODUCT_DIR, PREVIEW_PORT, PREVIEW_URL, DB_PATH`
-
-## 9. Build order
-
-1. Orchestrator: package.json, tsconfig, config.ts, bus.ts, db client that applies
-   schema.sql, typed query helpers for all six tables, empty `product/` git repo.
-2. Agents A, B, C in parallel from their briefs.
-3. Orchestrator: main.ts wiring, end-to-end check.
-
-## 10. Done when
-
-- `npm test` passes, including the intake transcript test (agent A).
-- `CHANNEL=fake` with `test/transcripts/basic.jsonl` produces: a SPEC.md with commits,
-  decisions D1 and D2 in the states given in `test/transcripts/basic.expected.md`,
-  one backlog item, one scenario, at least one build row with a score, and the outbound
-  messages printed to stdout.
-- `CHANNEL=telegram` in a real group: a texted idea ends with a preview link in the chat.
-
-## 11. Out of scope for v1
-
-Docker sandboxing, per-build preview URLs, multiple products, digital twins of
-third-party services, WhatsApp (stub only), auth beyond the sender allowlist.
+- The coder and the validator get no factory variables and no GitHub credentials. The factory itself pushes and opens PRs, as `foundersone`.
+- They run with their own HOME (`$FACTORY_WORK_DIR/agent-home`), so they do not use this box's `claude` or `gh` logins. They need `CODER_CLAUDE_CODE_OAUTH_TOKEN` or `CODER_ANTHROPIC_API_KEY`.
+- Claude Code runs restricted: its file tools only reach the clone, and anything not pre-allowed is refused.
+- **The OS sandbox cannot run in this container.** It needs user namespaces, which the container blocks, so with `CODER_SANDBOX=required` the factory refuses to start. With `CODER_SANDBOX=off`, the coder's shell is limited to `pnpm` and read-only `git` commands. That is not a real boundary: `pnpm check` runs scripts the coder can edit, and those scripts could read anything this user can, including the `gh` login. Fixing it means starting the container with user namespaces allowed, or running the coder in its own container.
+- Picnic's e2e test uses port 4173. The factory sets `CI=1` so the test never reuses another app's server on that port, and stops with a box error if the port is busy.
