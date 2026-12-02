@@ -143,9 +143,12 @@ export function buildFixPrompt(round: number, failures: string[]): string {
   return [
     `Round ${round}. The factory ran the checks and a tester on your work, and found these problems:`,
     '',
-    ...failures.map((f) => `- ${f.replace(/\s+/g, ' ').trim()}`),
+    // Keep line breaks: evidence (steps, console errors) is easier to follow on its own lines.
+    ...failures.map((f) => `- ${f.trim().replace(/\n+/g, '\n  ')}`),
     '',
-    'Fix all of them. The same rules apply. Run `pnpm format`, `pnpm check` and `pnpm test:e2e` again before you finish.',
+    'Reproduce each problem before you change anything. The tester used the production build (`pnpm --filter @picnic/web build`, then serve apps/web/dist) in WebKit on an iPhone 15. You can do the same with Playwright from apps/web.',
+    'Fix what you can reproduce. Do not make speculative changes: if you cannot reproduce a problem, change nothing for it, and list it under `notChecked` with what you tried and what you saw. A wrong guess costs more than an unfixed report.',
+    'The same rules apply. Run `pnpm format`, `pnpm check` and `pnpm test:e2e` again before you finish.',
     '',
     ...FINISH,
   ].join('\n') + '\n';

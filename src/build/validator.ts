@@ -30,33 +30,39 @@ export interface CriterionResult {
   method: 'browser' | 'code';
   /** What the tester saw, in plain words. Shown to the coder and in the PR. */
   observed: string;
+  /** For a failure: the exact steps, what the screen showed word for word, and any console errors verbatim. Enough to reproduce. */
+  evidence: string;
 }
 
 export interface ValidatorReport {
   /** False when the agent's browser could not start. That is this box's problem, never the coder's. */
   browserWorked: boolean;
   smokeOk: boolean;
+  /** What loading the page showed: the URL, what rendered, and every console error verbatim. */
+  smokeDetail: string;
   results: CriterionResult[];
 }
 
 export const REPORT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['browserWorked', 'smokeOk', 'results'],
+  required: ['browserWorked', 'smokeOk', 'smokeDetail', 'results'],
   properties: {
     browserWorked: { type: 'boolean' },
     smokeOk: { type: 'boolean' },
+    smokeDetail: { type: 'string' },
     results: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['criterion', 'verdict', 'method', 'observed'],
+        required: ['criterion', 'verdict', 'method', 'observed', 'evidence'],
         properties: {
           criterion: { type: 'integer' },
           verdict: { type: 'string', enum: ['pass', 'fail', 'not_checkable'] },
           method: { type: 'string', enum: ['browser', 'code'] },
           observed: { type: 'string' },
+          evidence: { type: 'string' },
         },
       },
     },
@@ -79,10 +85,10 @@ export function checkReport(value: unknown, criteriaCount: number): ValidatorRep
     const verdict = r['verdict'];
     if (verdict !== 'pass' && verdict !== 'fail' && verdict !== 'not_checkable') throw new Error(`results[${i}].verdict is invalid`);
     const method = r['method'] === 'code' ? 'code' : 'browser';
-    return { criterion: n, verdict, method, observed: String(r['observed'] ?? '') } satisfies CriterionResult;
+    return { criterion: n, verdict, method, observed: String(r['observed'] ?? ''), evidence: String(r['evidence'] ?? '') } satisfies CriterionResult;
   });
   for (let n = 1; n <= criteriaCount; n++) if (!seen.has(n)) throw new Error(`no result for criterion ${n}`);
-  return { browserWorked, smokeOk: o['smokeOk'], results: results.sort((a, b) => a.criterion - b.criterion) };
+  return { browserWorked, smokeOk: o['smokeOk'], smokeDetail: String(o['smokeDetail'] ?? ''), results: results.sort((a, b) => a.criterion - b.criterion) };
 }
 
 /** Passes when the app loads cleanly and no checkable criterion fails. */
@@ -100,7 +106,7 @@ export function buildValidatorPrompt(item: WorkItem, url: string, retryReason?: 
     '',
     'If the browser cannot start or open the URL at all, stop: set `browserWorked` to false, `smokeOk` to false, every criterion to "not_checkable", and say what the browser tools reported. Never mark the app as broken because your browser failed.',
     '',
-    'Smoke check first: open the URL and confirm the page shows real content and the browser console shows no errors. That decides `smokeOk`.',
+    'Smoke check first: open the URL and confirm the page shows real content and the browser console shows no errors. That decides `smokeOk`. In `smokeDetail`, write what you saw: what rendered, and every console error copied word for word with its source. Write it even when the check passes.',
     '',
     'Then judge each acceptance criterion:',
     ...item.criteria.map((c, i) => `${i + 1}. ${c}`),
@@ -111,6 +117,7 @@ export function buildValidatorPrompt(item: WorkItem, url: string, retryReason?: 
     '- Be strict. If any part of a criterion fails, the criterion fails.',
     '- Use "not_checkable" only for checks that need something you do not have, such as a real phone, a second device or a deployed preview. Say what is needed.',
     '- `observed`: one or two plain sentences on what actually happened, for example "After a reload the list Festival weekend was missing from Home."',
+    '- `evidence`, for every failure: a developer who was not there must be able to reproduce it from this alone. Give the exact steps you took (what you tapped or typed, in order), what the screen showed word for word, the console errors verbatim, and the file and line if you read the code. Leave it empty for a pass.',
     '',
     'Answer with the structured report: one result for every criterion number, and no others.',
   ];

@@ -44,9 +44,12 @@ export function describeFailures(item: WorkItem, checks: ChecksOutcome | null, v
   }
   if (!validation) return [];
   const out: string[] = [];
-  if (!validation.smokeOk) out.push('The app does not load cleanly: the page is blank or broken, or the browser console shows errors.');
+  // Pass on the tester's own evidence. A generic sentence here once cost two rounds of guessing.
+  if (!validation.smokeOk) out.push(`The app did not load cleanly in the tester's WebKit (iPhone 15). What the tester saw: ${validation.smokeDetail || 'no detail given'}`);
   for (const r of validation.results) {
-    if (r.verdict === 'fail') out.push(`Criterion ${r.criterion} ("${shorten(item.criteria[r.criterion - 1] ?? '', 120)}"): ${r.observed}`);
+    if (r.verdict !== 'fail') continue;
+    const evidence = r.evidence.trim() ? `\n  Evidence: ${r.evidence.trim()}` : '';
+    out.push(`Criterion ${r.criterion} ("${shorten(item.criteria[r.criterion - 1] ?? '', 120)}"): ${r.observed}${evidence}`);
   }
   return out;
 }

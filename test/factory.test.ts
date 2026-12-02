@@ -47,7 +47,7 @@ const report = (over: Partial<CoderReport> = {}): CoderReport => ({
 });
 
 const okChecks: ChecksOutcome = { ok: true, results: [{ name: 'pnpm check', ok: true, output: '' }] };
-const pass = (n: number): ValidatorReport => ({ browserWorked: true, smokeOk: true, results: Array.from({ length: n }, (_, i) => ({ criterion: i + 1, verdict: 'pass', method: 'browser', observed: 'fine' })) });
+const pass = (n: number): ValidatorReport => ({ browserWorked: true, smokeOk: true, smokeDetail: 'Home rendered, no console errors.', results: Array.from({ length: n }, (_, i) => ({ criterion: i + 1, verdict: 'pass', method: 'browser', observed: 'fine', evidence: '' })) });
 
 function deps(o: { coder: CoderReport[]; checks?: ChecksOutcome[]; validation?: ValidatorReport[] }) {
   const prompts: { prompt: string; sessionId?: string }[] = [];
@@ -122,13 +122,22 @@ describe('issue loop', () => {
   });
 
   it('feeds failed criteria back and gives up after the last round', async () => {
-    const bad: ValidatorReport = { browserWorked: true, smokeOk: true, results: [{ criterion: 1, verdict: 'fail', method: 'browser', observed: 'No create button.' }, { criterion: 2, verdict: 'not_checkable', method: 'browser', observed: 'needs a phone' }] };
+    const bad: ValidatorReport = { browserWorked: true, smokeOk: true, smokeDetail: '', results: [{ criterion: 1, verdict: 'fail', method: 'browser', observed: 'No create button.', evidence: 'Opened /, the header shows only "Picnic".' }, { criterion: 2, verdict: 'not_checkable', method: 'browser', observed: 'needs a phone', evidence: '' }] };
     const { d, prompts } = deps({ coder: [], validation: [bad, bad, bad] });
     const o = await runIssueLoop(item, '/repo', d, new AbortController().signal);
     expect(o.status).toBe('failed');
     expect(o.rounds).toBe(3);
-    expect(o.failures).toEqual(['Criterion 1 ("Show Home and a control to create a list."): No create button.']);
+    expect(o.failures).toEqual(['Criterion 1 ("Show Home and a control to create a list."): No create button.\n  Evidence: Opened /, the header shows only "Picnic".']);
     expect(prompts[2]!.prompt).toContain('No create button.');
+    expect(prompts[2]!.prompt).toContain('Evidence: Opened /, the header shows only "Picnic".');
+    expect(prompts[2]!.prompt).toContain('Do not make speculative changes');
+  });
+
+  it('passes on what the tester saw when the page does not load, not a generic sentence', async () => {
+    const broken: ValidatorReport = { browserWorked: true, smokeOk: false, smokeDetail: 'Blank page. Console: TypeError: x is undefined at App.tsx:12', results: [] };
+    const { d, prompts } = deps({ coder: [], validation: [broken, pass(2)] });
+    await runIssueLoop(item, '/repo', d, new AbortController().signal);
+    expect(prompts[1]!.prompt).toContain('TypeError: x is undefined at App.tsx:12');
   });
 
   it('stops for feedback as soon as the coder has questions', async () => {
