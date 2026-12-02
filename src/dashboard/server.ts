@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { FactoryStatus } from '../status.js';
+import type { FactoryStatus, Snapshot } from '../status.js';
+import { scanBox, type BoxSession } from './box.js';
 import { DASHBOARD_HTML } from './page.js';
 
 /**
@@ -13,7 +14,22 @@ export interface Dashboard {
   close(): Promise<void>;
 }
 
-export function startDashboard(status: FactoryStatus, o: { host: string; port: number }): Promise<Dashboard> {
+/** What /api/status returns: the factory's state plus every Claude session on the box. */
+export type StatusResponse = Snapshot & { box: BoxSession[] };
+
+export function startDashboard(status: FactoryStatus, o: { host: string; port: number; agentHome?: string; contextWindow?: number }): Promise<Dashboard> {
+  // The box scan reads ps and transcripts; at most once every 3 s, however many dashboards poll.
+  let box: { at: number; sessions: BoxSession[] } = { at: 0, sessions: [] };
+  const withBox = (): StatusResponse => {
+    if (Date.now() - box.at > 3000) {
+      const homes = [process.env['HOME'] ?? '', ...(o.agentHome ? [o.agentHome] : [])].filter(Boolean);
+      box = { at: Date.now(), sessions: scanBox({ homes, contextWindow: o.contextWindow }) };
+    }
+    const snap = status.snapshot();
+    const ours = new Set(snap.agents.map((a) => a.pid));
+    return { ...snap, box: box.sessions.filter((s) => !ours.has(s.pid)) };
+  };
+
   const json = (res: ServerResponse, code: number, body: unknown) => {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -26,11 +42,11 @@ export function startDashboard(status: FactoryStatus, o: { host: string; port: n
       res.end(DASHBOARD_HTML);
       return;
     }
-    if (req.method === 'GET' && path === '/api/status') return json(res, 200, status.snapshot());
+    if (req.method === 'GET' && path === '/api/status') return json(res, 200, withBox());
     if (req.method === 'POST' && (path === '/api/on' || path === '/api/off')) {
       if (req.headers['x-factory'] !== '1') return json(res, 403, { error: 'missing X-Factory header' });
-      if (!status.setOn(path === '/api/on')) return json(res, 409, status.snapshot());
-      return json(res, 200, status.snapshot());
+      if (!status.setOn(path === '/api/on')) return json(res, 409, withBox());
+      return json(res, 200, withBox());
     }
     json(res, 404, { error: 'not found' });
   });

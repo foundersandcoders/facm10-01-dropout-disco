@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "doctor": "tsx scripts/doctor.ts",
-    "watch": "tsx scripts/watch.ts"
+    "watch": "tsx scripts/watch.ts",
+    "demo": "tsx scripts/demo/dashboard.ts"
   },
   "engines": {
     "node": ">=22"

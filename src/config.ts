@@ -30,6 +30,8 @@ export interface Config {
   onlyIssues: number[] | null;
   dashboardHost: string;
   dashboardPort: number;
+  /** Overrides the context window used for the dashboard's context bars. */
+  contextWindow: number | undefined;
 }
 
 type Env = Record<string, string | undefined>;
@@ -71,6 +73,7 @@ export const FACTORY_ENV_KEYS = [
   'ONLY_ISSUES',
   'DASHBOARD_HOST',
   'DASHBOARD_PORT',
+  'CONTEXT_WINDOW',
   'GH_TOKEN',
   'GITHUB_TOKEN',
 ] as const;
@@ -112,5 +115,6 @@ export function loadConfig(env: Env = process.env): Config {
     onlyIssues: only.length > 0 ? only.map(Number) : null,
     dashboardHost: str(env, 'DASHBOARD_HOST', '127.0.0.1'),
     dashboardPort: num(env, 'DASHBOARD_PORT', 4870),
+    contextWindow: env['CONTEXT_WINDOW']?.trim() ? num(env, 'CONTEXT_WINDOW', 200_000) : undefined,
   };
 }

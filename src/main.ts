@@ -10,7 +10,7 @@ import { startDashboard } from './dashboard/server.js';
 import { createFixer } from './review/fixer.js';
 import { createReviewer } from './review/reviewer.js';
 import { createRunner } from './runner.js';
-import { describeAgentEvent, FactoryStatus } from './status.js';
+import { FactoryStatus } from './status.js';
 import { createWorkspace } from './workspace.js';
 
 /**
@@ -27,12 +27,11 @@ async function main(): Promise<void> {
     blockers.push('the agents have no credentials. Set CODER_CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or CODER_ANTHROPIC_API_KEY in .env, then restart the factory.');
   }
   const warnings = config.sandbox === 'off' ? ['Running without the OS sandbox (CODER_SANDBOX=off). See FACTORY.md "Safety".'] : [];
-  const status = new FactoryStatus({ repo: config.repo, stateFile: join(config.workDir, 'state.json'), onlyIssues: config.onlyIssues, blockers, warnings });
+  const status = new FactoryStatus({ repo: config.repo, stateFile: join(config.workDir, 'state.json'), onlyIssues: config.onlyIssues, blockers, warnings, contextWindow: config.contextWindow });
   const log = (m: string) => {
     console.log(`${new Date().toISOString()} ${m}`);
     status.event(m);
   };
-  const observe = (raw: string) => status.activity(describeAgentEvent(raw), raw);
 
   const agentHome = join(config.workDir, 'agent-home');
   mkdirSync(agentHome, { recursive: true });
@@ -55,16 +54,16 @@ async function main(): Promise<void> {
     status,
     loop: {
       maxRounds: config.maxRounds,
-      coder: createClaudeCoder({ sandbox: config.sandbox, env, timeoutMs: config.coderTimeoutMs, model: config.coderModel || undefined, observe }),
+      coder: createClaudeCoder({ sandbox: config.sandbox, env, timeoutMs: config.coderTimeoutMs, model: config.coderModel || undefined, watch: () => status.watchAgent('coder') }),
       checks,
-      validator: createValidator({ env, timeoutMs: config.validatorTimeoutMs, model: config.validatorModel || undefined, observe }),
+      validator: createValidator({ env, timeoutMs: config.validatorTimeoutMs, model: config.validatorModel || undefined, watch: () => status.watchAgent('validator') }),
       log,
     },
     review: {
       maxFixRounds: config.maxFixRounds,
       checks,
-      reviewer: createReviewer({ env, timeoutMs: config.reviewerTimeoutMs, model: config.reviewerModel || undefined, observe }),
-      fixer: createFixer({ sandbox: config.sandbox, env, timeoutMs: config.fixerTimeoutMs, model: config.fixerModel || undefined, observe }),
+      reviewer: createReviewer({ env, timeoutMs: config.reviewerTimeoutMs, model: config.reviewerModel || undefined, watch: () => status.watchAgent('reviewer') }),
+      fixer: createFixer({ sandbox: config.sandbox, env, timeoutMs: config.fixerTimeoutMs, model: config.fixerModel || undefined, watch: () => status.watchAgent('fixer') }),
     },
   });
 
@@ -79,7 +78,7 @@ async function main(): Promise<void> {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 
-  const dashboard = once ? null : await startDashboard(status, { host: config.dashboardHost, port: config.dashboardPort });
+  const dashboard = once ? null : await startDashboard(status, { host: config.dashboardHost, port: config.dashboardPort, agentHome, contextWindow: config.contextWindow });
   log(`factory on ${config.repo}, sandbox ${config.sandbox}${config.onlyIssues ? `, only issues ${config.onlyIssues.join(', ')}` : ''}, ${status.isOn() ? 'ON' : 'off'}`);
   if (dashboard) log(`dashboard: ${dashboard.url}`);
 

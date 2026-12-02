@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { SandboxMode } from '../config.js';
 import { formatDiscussion, type WorkItem } from '../issue.js';
-import { runAgent } from './agent.js';
+import { runAgent, type WatchFactory } from './agent.js';
 
 // ---------- What the coder hands back ----------
 
@@ -154,8 +154,8 @@ export function buildFixPrompt(round: number, failures: string[]): string {
 // ---------- Running it ----------
 
 export interface CoderOptions {
-  /** Sees every agent event, for the dashboard. */
-  observe?: (raw: string) => void;
+  /** Watches each run, for the dashboard. */
+  watch?: WatchFactory;
   sandbox: SandboxMode;
   env: Record<string, string>;
   timeoutMs: number;
@@ -257,7 +257,7 @@ export function createClaudeCoder(o: CoderOptions): Coder {
         persistSession: true,
         resume: sessionId,
         bin: o.bin,
-        onEvent: o.observe,
+        watch: o.watch?.(),
       });
       return { report: checkCoderReport(r.structured), sessionId: r.sessionId ?? sessionId ?? null };
     },

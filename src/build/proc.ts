@@ -78,6 +78,8 @@ export interface RunOptions {
   maxOutputBytes?: number;
   /** Called with each complete stdout line as it arrives. */
   onStdoutLine?: (line: string) => void;
+  /** Called with the child's PID once it has started. */
+  onSpawn?: (pid: number) => void;
 }
 
 export interface RunResult {
@@ -114,6 +116,8 @@ export function run(cmd: string, args: string[], opts: RunOptions): Promise<RunR
       detached: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
+
+    if (child.pid !== undefined) opts.onSpawn?.(child.pid);
 
     const killGroup = (sig: NodeJS.Signals) => {
       if (child.pid === undefined) return;

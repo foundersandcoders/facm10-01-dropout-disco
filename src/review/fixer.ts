@@ -1,5 +1,5 @@
 import type { SandboxMode } from '../config.js';
-import { runAgent } from '../build/agent.js';
+import { runAgent, type WatchFactory } from '../build/agent.js';
 import { writerArgs } from '../build/coder.js';
 import type { WorkItem } from '../issue.js';
 import type { Finding } from './reviewer.js';
@@ -92,8 +92,8 @@ export function buildFixerRetryPrompt(failure: string): string {
 }
 
 export interface FixerOptions {
-  /** Sees every agent event, for the dashboard. */
-  observe?: (raw: string) => void;
+  /** Watches each run, for the dashboard. */
+  watch?: WatchFactory;
   sandbox: SandboxMode;
   env: Record<string, string>;
   timeoutMs: number;
@@ -118,7 +118,7 @@ export function createFixer(o: FixerOptions): Fixer {
         persistSession: true,
         resume: sessionId,
         bin: o.bin,
-        onEvent: o.observe,
+        watch: o.watch?.(),
       });
       return { report: checkFixReport(r.structured, findings), sessionId: r.sessionId ?? sessionId ?? null };
     },

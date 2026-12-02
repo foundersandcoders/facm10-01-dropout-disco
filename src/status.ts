@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { AgentWatch } from './build/agent.js';
 
 /**
  * What the factory is doing right now, for the dashboard. Lives in memory; only the
@@ -51,6 +52,42 @@ export interface Finished {
   durationMs: number;
 }
 
+export type AgentRole = 'coder' | 'validator' | 'reviewer' | 'fixer';
+
+/** One agent run: a Claude Code process the factory started. */
+export interface AgentInfo {
+  id: number;
+  role: AgentRole;
+  pid: number | null;
+  /** Which job it works for, for example "picnic #4". */
+  project: string;
+  cwd: string;
+  model: string | null;
+  startedAt: number;
+  endedAt: number | null;
+  state: 'running' | 'done' | 'failed';
+  turns: number;
+  toolCalls: number;
+  lastTool: string;
+  /** Tokens in the context at the last turn: input + cache reads + cache writes. */
+  contextTokens: number;
+  contextWindow: number;
+  outputTokens: number;
+  /** From the final result event. */
+  costUsd: number | null;
+}
+
+/**
+ * The context window for a model. The Claude 5 models run with 1M tokens here (this
+ * box's own sessions pass 200k); others are assumed to have 200k. CONTEXT_WINDOW overrides.
+ */
+export function contextWindowFor(model: string | null, override?: number): number {
+  if (override) return override;
+  if (!model) return 200_000;
+  if (model.includes('[1m]') || /claude-[a-z]+-5/.test(model)) return 1_000_000;
+  return 200_000;
+}
+
 export interface Snapshot {
   repo: string;
   on: boolean;
@@ -65,11 +102,14 @@ export interface Snapshot {
   queue: Queue;
   finished: Finished[];
   events: Line[];
+  /** Running agents first, then the most recent finished ones. */
+  agents: AgentInfo[];
 }
 
 const MAX_ACTIVITY = 60;
 const MAX_EVENTS = 150;
 const MAX_FINISHED = 40;
+const MAX_AGENTS = 12;
 
 export class FactoryStatus {
   private on: boolean;
@@ -79,9 +119,19 @@ export class FactoryStatus {
   private events: Line[] = [];
   private readonly startedAt: number;
   private readonly listeners = new Set<() => void>();
+  private agents: AgentInfo[] = [];
+  private nextAgentId = 1;
 
   constructor(
-    private readonly o: { repo: string; stateFile: string; onlyIssues: number[] | null; blockers?: string[]; warnings?: string[]; now?: () => number },
+    private readonly o: {
+      repo: string;
+      stateFile: string;
+      onlyIssues: number[] | null;
+      blockers?: string[];
+      warnings?: string[];
+      contextWindow?: number;
+      now?: () => number;
+    },
   ) {
     this.startedAt = this.now();
     this.on = false;
@@ -167,6 +217,53 @@ export class FactoryStatus {
     }
   }
 
+  /** A watch for one agent run; feeds the agents table, the activity feed and the transcript. */
+  watchAgent(role: AgentRole): AgentWatch {
+    const job = this.job;
+    const info: AgentInfo = {
+      id: this.nextAgentId++,
+      role,
+      pid: null,
+      project: `${this.o.repo.split('/')[1] ?? this.o.repo}${job ? ` ${job.kind === 'pr' ? 'PR ' : ''}#${job.number}` : ''}`,
+      cwd: '',
+      model: null,
+      startedAt: this.now(),
+      endedAt: null,
+      state: 'running',
+      turns: 0,
+      toolCalls: 0,
+      lastTool: '',
+      contextTokens: 0,
+      contextWindow: contextWindowFor(null, this.o.contextWindow),
+      outputTokens: 0,
+      costUsd: null,
+    };
+    this.agents.unshift(info);
+    this.trimAgents();
+    const seenMessages = new Set<string>();
+    return {
+      spawned: (pid, cwd) => {
+        info.pid = pid;
+        info.cwd = cwd;
+      },
+      event: (raw) => {
+        applyAgentEvent(info, raw, seenMessages, this.o.contextWindow);
+        this.activity(describeAgentEvent(raw), raw);
+      },
+      exited: (ok) => {
+        if (info.state !== 'running') return;
+        info.state = ok ? 'done' : 'failed';
+        info.endedAt = this.now();
+      },
+    };
+  }
+
+  private trimAgents() {
+    const running = this.agents.filter((a) => a.state === 'running');
+    const ended = this.agents.filter((a) => a.state !== 'running');
+    this.agents = [...running, ...ended.slice(0, Math.max(0, MAX_AGENTS - running.length))];
+  }
+
   endJob(outcome: string, url: string | null = null): void {
     if (!this.job) return;
     const j = this.job;
@@ -187,7 +284,54 @@ export class FactoryStatus {
       queue: this.queue,
       finished: [...this.finished],
       events: [...this.events],
+      agents: [...this.agents.filter((a) => a.state === 'running'), ...this.agents.filter((a) => a.state !== 'running')].map((a) => ({ ...a })),
     };
+  }
+}
+
+/** Updates an agent's numbers from one stream-json event. */
+export function applyAgentEvent(info: AgentInfo, raw: string, seenMessages: Set<string>, windowOverride?: number): void {
+  let e: Record<string, unknown>;
+  try {
+    e = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return;
+  }
+  if (e['type'] === 'system' && e['subtype'] === 'init') {
+    if (typeof e['model'] === 'string') {
+      info.model = e['model'];
+      info.contextWindow = contextWindowFor(info.model, windowOverride);
+    }
+    return;
+  }
+  if (e['type'] === 'assistant') {
+    const msg = (e['message'] ?? {}) as { id?: string; usage?: Record<string, number>; content?: Record<string, unknown>[]; model?: string };
+    // One turn can arrive as several events (one per content block) with the same message id.
+    const id = msg.id ?? String(seenMessages.size);
+    if (!seenMessages.has(id)) {
+      seenMessages.add(id);
+      info.turns++;
+      if (msg.usage) info.outputTokens += msg.usage['output_tokens'] ?? 0;
+    }
+    if (msg.usage) {
+      const u = msg.usage;
+      info.contextTokens = (u['input_tokens'] ?? 0) + (u['cache_read_input_tokens'] ?? 0) + (u['cache_creation_input_tokens'] ?? 0);
+    }
+    if (msg.model && !info.model) {
+      info.model = msg.model;
+      info.contextWindow = contextWindowFor(info.model, windowOverride);
+    }
+    for (const c of msg.content ?? []) {
+      if (c['type'] === 'tool_use') {
+        info.toolCalls++;
+        info.lastTool = describeTool(String(c['name'] ?? 'tool'), (c['input'] ?? {}) as Record<string, unknown>);
+      }
+    }
+    return;
+  }
+  if (e['type'] === 'result') {
+    if (typeof e['total_cost_usd'] === 'number') info.costUsd = e['total_cost_usd'];
+    if (typeof e['num_turns'] === 'number') info.turns = Math.max(info.turns, e['num_turns']);
   }
 }
 

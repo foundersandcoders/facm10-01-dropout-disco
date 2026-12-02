@@ -29,12 +29,19 @@ export interface AgentRun {
   resume?: string;
   /** Binary to run. Default `claude`. */
   bin?: string;
-  /** Each raw stream-json event as it arrives (for the dashboard and transcripts). */
-  onEvent?: (raw: string) => void;
+  /** Watches this run, for the dashboard and transcripts. */
+  watch?: AgentWatch;
 }
 
-/** Something that wants to watch agents work. */
-export type AgentObserver = (raw: string) => void;
+/** Follows one agent run: its process, every stream-json event, and how it ended. */
+export interface AgentWatch {
+  spawned(pid: number, cwd: string): void;
+  event(raw: string): void;
+  exited(ok: boolean): void;
+}
+
+/** Makes a fresh watch for each run of one kind of agent. */
+export type WatchFactory = () => AgentWatch;
 
 export interface AgentResult {
   /** The agent's final text. */
@@ -61,8 +68,19 @@ export async function runAgent(a: AgentRun): Promise<AgentResult> {
     stdin: a.prompt,
     timeoutMs: a.timeoutMs,
     signal: a.signal,
-    onStdoutLine: a.onEvent,
+    onStdoutLine: a.watch ? (l) => a.watch!.event(l) : undefined,
+    onSpawn: a.watch ? (pid) => a.watch!.spawned(pid, a.cwd) : undefined,
   });
+  try {
+    return parseRun(r, a.timeoutMs, a.watch);
+  } catch (err) {
+    a.watch?.exited(false);
+    throw err;
+  }
+}
+
+function parseRun(r: Awaited<ReturnType<typeof run>>, timeoutMs: number, watch?: AgentWatch): AgentResult {
+  const a = { timeoutMs };
   if (r.aborted) throw new Error('agent aborted');
   if (r.timedOut) throw new Error(`agent timed out after ${Math.round(a.timeoutMs / 60_000)} min`);
 
@@ -77,6 +95,7 @@ export async function runAgent(a: AgentRun): Promise<AgentResult> {
     throw new Error(`agent failed (${String(envelope['subtype'] ?? 'error')}): ${tail(text || errors, 400) || 'no detail'}`);
   }
   const sessionId = typeof envelope['session_id'] === 'string' ? envelope['session_id'] : null;
+  watch?.exited(true);
   return { text, structured: envelope['structured_output'], sessionId };
 }
 

@@ -70,3 +70,55 @@ describe('dashboard server', () => {
     }
   });
 });
+
+import { writeFileSync } from 'node:fs';
+import { lastUsage, projectDirName } from '../src/dashboard/box.js';
+import { applyAgentEvent, contextWindowFor, type AgentInfo } from '../src/status.js';
+import { runAgent } from '../src/build/agent.js';
+
+describe('agent tracking', () => {
+  const info = (): AgentInfo => ({ id: 1, role: 'coder', pid: null, project: 'picnic #4', cwd: '', model: null, startedAt: 0, endedAt: null, state: 'running', turns: 0, toolCalls: 0, lastTool: '', contextTokens: 0, contextWindow: 200_000, outputTokens: 0, costUsd: null });
+  const usage = { input_tokens: 3, cache_read_input_tokens: 40_000, cache_creation_input_tokens: 2_000, output_tokens: 500 };
+
+  it('counts turns once per message, tools, context and cost', () => {
+    const a = info();
+    const seen = new Set<string>();
+    applyAgentEvent(a, JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-opus-5-5' }), seen);
+    // One turn arriving as two events with the same message id.
+    applyAgentEvent(a, JSON.stringify({ type: 'assistant', message: { id: 'm1', usage, content: [{ type: 'text', text: 'hi' }] } }), seen);
+    applyAgentEvent(a, JSON.stringify({ type: 'assistant', message: { id: 'm1', usage, content: [{ type: 'tool_use', name: 'Bash', input: { command: 'pnpm check' } }] } }), seen);
+    applyAgentEvent(a, JSON.stringify({ type: 'result', total_cost_usd: 0.42, num_turns: 1 }), seen);
+    expect(a).toMatchObject({ model: 'claude-opus-5-5', contextWindow: 1_000_000, turns: 1, toolCalls: 1, lastTool: '$ pnpm check', contextTokens: 42_003, outputTokens: 500, costUsd: 0.42 });
+  });
+
+  it('knows the context windows', () => {
+    expect(contextWindowFor('claude-sonnet-5-5')).toBe(1_000_000);
+    expect(contextWindowFor('claude-3-haiku')).toBe(200_000);
+    expect(contextWindowFor('anything', 500_000)).toBe(500_000);
+  });
+
+  it('gets PID and events from a real child process', async () => {
+    const s = new FactoryStatus({ repo: 'o/picnic', stateFile: stateFile(), onlyIssues: null });
+    s.startJob({ kind: 'issue', number: 4, title: 'T', url: 'u' });
+    const fake = join(import.meta.dirname, '..', 'scripts', 'demo', 'fake-claude.mjs');
+    await runAgent({ cwd: tmpdir(), prompt: '', args: [], env: { ...process.env, FAKE_ROLE: 'fixer', FAKE_SPEED: '1000' } as Record<string, string>, timeoutMs: 30_000, signal: new AbortController().signal, bin: fake, watch: s.watchAgent('fixer') });
+    const [a] = s.snapshot().agents;
+    expect(a).toMatchObject({ role: 'fixer', project: 'picnic #4', state: 'done', turns: 4, toolCalls: 4 });
+    expect(a!.pid).toBeGreaterThan(0);
+    expect(a!.contextTokens).toBeGreaterThan(0);
+  });
+});
+
+describe('box scan', () => {
+  it('names project folders the way Claude Code does', () => {
+    expect(projectDirName('/workspace')).toBe('-workspace');
+    expect(projectDirName('/tmp/claude-1000/-workspace/x')).toBe('-tmp-claude-1000--workspace-x');
+  });
+
+  it('reads the last usage from a transcript tail', () => {
+    const f = join(mkdtempSync(join(tmpdir(), 'box-')), 's.jsonl');
+    const line = (n: number) => JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-5', usage: { input_tokens: 1, cache_read_input_tokens: n, cache_creation_input_tokens: 0 } } });
+    writeFileSync(f, [line(10), JSON.stringify({ type: 'user' }), line(20), '{"type":"system"}'].join('\n') + '\n');
+    expect(lastUsage(f)).toEqual({ model: 'claude-opus-5-5', contextTokens: 21 });
+  });
+});

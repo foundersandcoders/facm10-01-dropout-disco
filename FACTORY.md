@@ -97,6 +97,7 @@ src/
   status.ts          what the factory is doing now, and the on/off switch
   dashboard/         the dashboard page and its small server
 scripts/watch.ts     the dashboard in the terminal (npm run watch)
+scripts/demo/        npm run demo: the dashboard with pretend agents
 scripts/doctor.ts    checks the box can run the factory, without calling a model
 ```
 
@@ -134,10 +135,12 @@ In a terminal on the box (the easy way over SSH):
 cd <this repo> && npm run watch      # o: turn on/off (asks first), q: quit
 ```
 
-In a browser: `http://127.0.0.1:4870` (`DASHBOARD_PORT`). Both show:
+In a browser: `http://127.0.0.1:4870` (`DASHBOARD_PORT`). To see it with pretend work, no model and no GitHub: `npm run demo`, then `DASHBOARD_PORT=4871 npm run watch`. Both show:
 
 - whether the factory is off, on and idle, or working, and the switch;
 - the job now: the issue or PR, its step (coder, checks, validator; or reviewer, fixer, checks), the round, how long it has taken, and a live feed of what the agent is doing (files read and edited, commands, browser actions);
+- **agents**: every Claude Code run of the factory's, colour-coded by role (coder, validator, reviewer, fixer), with PID, project, model, elapsed time, a context bar (green, amber from 50%, red from 80%), turns, tool calls, cost and its last action;
+- **this box**: every other Claude Code session in the container (the team's agents too), with PID, folder, model, elapsed time, when it was last active, and its context, read from its transcript;
 - the queue: ready issues, issues waiting for answers, PRs to review;
 - finished jobs with their outcome and link, and recent events.
 

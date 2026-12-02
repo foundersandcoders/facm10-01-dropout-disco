@@ -60,6 +60,16 @@ td.when { color: var(--muted); white-space: nowrap; text-align: right; }
 .events { font-size: 13px; max-height: 240px; overflow: auto; }
 .events div { padding: 2px 0; }
 .err { color: var(--bad); }
+.scroll { overflow-x: auto; }
+table.agents td, table.agents th { padding: 6px 8px; white-space: nowrap; font-size: 13px; text-align: left; }
+table.agents th { color: var(--muted); font-weight: 600; font-size: 12px; border-top: 0; }
+table.agents td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); }
+table.agents tr.ended td { color: var(--muted); }
+.role { font-weight: 600; }
+.role.coder { color: #1f8a9a; } .role.validator { color: #8a4fc4; } .role.reviewer { color: #2f6fd0; } .role.fixer { color: var(--warn); }
+.bar { display: inline-block; width: 90px; height: 8px; border-radius: 4px; background: var(--line); vertical-align: middle; margin-right: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .alert { border-radius: 8px; padding: 10px 14px; font-size: 14px; margin-top: 8px; }
 .alert.block { background: var(--bad-soft); color: var(--bad); }
 .alert.warn { background: var(--warn-soft); color: var(--warn); }
@@ -82,6 +92,11 @@ td.when { color: var(--muted); white-space: nowrap; text-align: right; }
     <div id="job"><div class="empty">Loading…</div></div>
   </section>
 
+  <section class="panel">
+    <h2>Agents</h2>
+    <div class="scroll" id="agents"></div>
+  </section>
+
   <section class="cols">
     <div class="panel"><h2>Ready to build</h2><ul class="items" id="ready"></ul></div>
     <div class="panel"><h2>Waiting for answers</h2><ul class="items" id="waiting"></ul></div>
@@ -91,6 +106,11 @@ td.when { color: var(--muted); white-space: nowrap; text-align: right; }
   <section class="panel">
     <h2>Finished</h2>
     <div id="finished"></div>
+  </section>
+
+  <section class="panel">
+    <h2>This box: other Claude Code sessions</h2>
+    <div class="scroll" id="box"></div>
   </section>
 
   <section class="panel">
@@ -105,6 +125,7 @@ const time = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute
 const dur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); const m = Math.floor(s / 60); const h = Math.floor(m / 60);
   return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
 const ago = (t) => dur(Date.now() - t) + ' ago';
+const tok = (n) => n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n);
 const STEPS = { issue: ['starting', 'coder', 'checks', 'validator', 'publishing'], pr: ['starting', 'reviewer', 'fixer', 'checks', 'publishing'] };
 const LABEL = { starting: 'Starting', coder: 'Coder', checks: 'Checks', validator: 'Validator', reviewer: 'Reviewer', fixer: 'Fixer', publishing: 'Pushing & PR' };
 let last = null;
@@ -154,6 +175,27 @@ function render(s) {
   $('finished').innerHTML = s.finished.length
     ? '<table>' + s.finished.map((f) => '<tr><td class="n">' + (f.kind === 'pr' ? 'PR ' : '') + '#' + f.number + '</td><td>' + esc(f.title) + '<div class="note' + (f.outcome.startsWith('error') ? ' err' : '') + '">' + esc(f.outcome) + ' · ' + dur(f.durationMs) + '</div></td><td class="when">' + (f.url ? '<a href="' + esc(f.url) + '" target="_blank" rel="noreferrer">open</a><br>' : '') + ago(f.at) + '</td></tr>').join('') + '</table>'
     : '<div class="empty">Nothing yet.</div>';
+
+  const bar = (used, win) => {
+    if (used == null) return '<span class="note">–</span>';
+    const f = Math.min(1, used / win);
+    const c = f >= 0.8 ? 'var(--bad)' : f >= 0.5 ? 'var(--warn)' : 'var(--accent)';
+    return '<span class="bar"><i style="width:' + Math.round(f * 100) + '%;background:' + c + '"></i></span>' + Math.round(f * 100) + '% <span class="note">' + tok(used) + '/' + tok(win) + '</span>';
+  };
+  const model = (m) => m ? esc(m.replace(/^claude-/, '')) : '–';
+  $('agents').innerHTML = s.agents.length
+    ? '<table class="agents"><tr><th></th><th>Agent</th><th>PID</th><th>Project</th><th>Model</th><th>Elapsed</th><th>Context</th><th>Turns</th><th>Tools</th><th>Cost</th><th>Last</th></tr>' +
+      s.agents.map((a) => '<tr class="' + (a.state === 'running' ? '' : 'ended') + '"><td>' + (a.state === 'running' ? '<span class="dot" style="background:var(--accent)"></span>' : a.state === 'failed' ? '<span class="err">✗</span>' : '✓') +
+        '</td><td><span class="role ' + a.role + '">' + a.role + '</span></td><td class="num">' + (a.pid ?? '–') + '</td><td>' + esc(a.project) + '</td><td>' + model(a.model) +
+        '</td><td class="num">' + dur((a.endedAt ?? Date.now()) - a.startedAt) + '</td><td>' + bar(a.turns ? a.contextTokens : null, a.contextWindow) + '</td><td class="num">' + a.turns +
+        '</td><td class="num">' + a.toolCalls + '</td><td class="num">' + (a.costUsd == null ? '–' : '$' + a.costUsd.toFixed(2)) + '</td><td>' + esc(a.lastTool) + '</td></tr>').join('') + '</table>'
+    : '<div class="empty">No agent has run yet.</div>';
+  $('box').innerHTML = s.box.length
+    ? '<table class="agents"><tr><th></th><th>PID</th><th>Project</th><th>Model</th><th>Elapsed</th><th>Active</th><th>Context</th></tr>' +
+      s.box.map((b) => { const idle = b.lastActiveAt == null ? null : Date.now() - b.lastActiveAt;
+        return '<tr><td><span class="dot" style="background:' + (idle != null && idle < 60000 ? 'var(--accent)' : 'var(--line)') + '"></span></td><td class="num">' + b.pid + '</td><td>' + esc(b.cwd) + '</td><td>' + model(b.model) +
+          '</td><td class="num">' + dur(b.elapsedMs) + '</td><td>' + (idle == null ? '?' : idle < 60000 ? 'now' : dur(idle) + ' ago') + '</td><td>' + bar(b.contextTokens, b.contextWindow) + '</td></tr>'; }).join('') + '</table>'
+    : '<div class="empty">None.</div>';
 
   $('events').innerHTML = s.events.length ? s.events.slice().reverse().map((e) => '<div><time>' + time(e.at) + '</time>' + esc(e.text) + '</div>').join('') : '<div class="empty">No events yet.</div>';
 }

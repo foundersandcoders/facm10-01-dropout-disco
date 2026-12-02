@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WorkItem } from '../issue.js';
-import { runAgent } from './agent.js';
+import { runAgent, type WatchFactory } from './agent.js';
 import { serveStatic } from './serve.js';
 
 /**
@@ -113,8 +113,8 @@ export function buildValidatorPrompt(item: WorkItem, url: string, retryReason?: 
 }
 
 export interface ValidatorOptions {
-  /** Sees every agent event, for the dashboard. */
-  observe?: (raw: string) => void;
+  /** Watches each run, for the dashboard. */
+  watch?: WatchFactory;
   env: Record<string, string>;
   timeoutMs: number;
   model?: string;
@@ -164,7 +164,7 @@ export function createValidator(o: ValidatorOptions): Validator {
             timeoutMs: o.timeoutMs,
             signal,
             bin: o.bin,
-        onEvent: o.observe,
+        watch: o.watch?.(),
           });
           try {
             return checkReport(r.structured, item.criteria.length);

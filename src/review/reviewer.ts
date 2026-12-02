@@ -1,5 +1,5 @@
 import type { PullRequest } from '../../connectors/github/index.js';
-import { runAgent } from '../build/agent.js';
+import { runAgent, type WatchFactory } from '../build/agent.js';
 import type { WorkItem } from '../issue.js';
 
 /**
@@ -134,8 +134,8 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
 }
 
 export interface ReviewerOptions {
-  /** Sees every agent event, for the dashboard. */
-  observe?: (raw: string) => void;
+  /** Watches each run, for the dashboard. */
+  watch?: WatchFactory;
   env: Record<string, string>;
   timeoutMs: number;
   model?: string;
@@ -167,7 +167,7 @@ export function createReviewer(o: ReviewerOptions): Reviewer {
     async review(input, repoDir, signal) {
       let reason: string | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const r = await runAgent({ cwd: repoDir, prompt: buildReviewerPrompt(input, reason), args: reviewerArgs(o), env: o.env, timeoutMs: o.timeoutMs, signal, bin: o.bin, onEvent: o.observe });
+        const r = await runAgent({ cwd: repoDir, prompt: buildReviewerPrompt(input, reason), args: reviewerArgs(o), env: o.env, timeoutMs: o.timeoutMs, signal, bin: o.bin, watch: o.watch?.() });
         try {
           return checkReview(r.structured);
         } catch (err) {
