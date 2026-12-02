@@ -60,8 +60,8 @@ export function createWorkspace(o: { repo: string; dir: string; timeoutMs?: numb
 
     async checkoutPr(pr, writable) {
       await ensureClone();
-      // pull/<n>/head also works for PRs from forks.
-      await git(['fetch', '-q', '--prune', 'origin', '+refs/heads/*:refs/remotes/origin/*', `+pull/${pr.number}/head:refs/remotes/origin/pr/${pr.number}`]);
+      // refs/pull/<n>/head also works for PRs from forks.
+      await git(['fetch', '-q', '--prune', 'origin', '+refs/heads/*:refs/remotes/origin/*', `+refs/pull/${pr.number}/head:refs/remotes/origin/pr/${pr.number}`]);
       await clean();
       if (writable) await git(['checkout', '-q', '-B', pr.headRefName, `origin/${pr.headRefName}`]);
       else await git(['checkout', '-q', '--detach', `origin/pr/${pr.number}`]);
