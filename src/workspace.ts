@@ -72,8 +72,9 @@ export function createWorkspace(o: { repo: string; dir: string; timeoutMs?: numb
 
     async commitAll(message) {
       await git(['add', '-A']);
-      // Unstage tool output an agent left behind (no error when there is none).
-      await git(['reset', '-q', '--', ...NEVER_COMMIT]);
+      // Take tool output out of the commit: new files are dropped, and files an earlier
+      // commit added are deleted. (Unstaging instead once undid a fixer's `git rm`.)
+      await git(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...NEVER_COMMIT]);
       if ((await git(['status', '--porcelain'])) === '') return false;
       await git(['commit', '-q', '-m', message]);
       return true;

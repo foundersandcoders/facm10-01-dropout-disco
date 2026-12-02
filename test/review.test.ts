@@ -100,6 +100,14 @@ describe('review loop', () => {
     expect(events).toEqual(['checkout 20 writable=false', 'comment 20: **Factory review, round 1** (commit aaaaaaa)']);
   });
 
+  it('allows one more fix past the cap when a person adds factory:review', async () => {
+    const past = [1, 2, 3].flatMap((r) => [ours(`${reviewMarker(`abc${r}`, r)}\nreview`), ours(`<!-- factory-fix round=${r} -->\nfix`)]);
+    const asked = pr({ labels: ['factory:review'] });
+    const { deps, events } = harness({ review: { summary: '', findings: [finding('major', 'Still wrong.')] }, target: asked });
+    await reviewPr(asked, readHistory(past), deps, signal);
+    expect(events).toContain('fixer');
+  });
+
   it('stops fixing at the cap and hands over to a person', async () => {
     const past = [1, 2, 3].flatMap((r) => [ours(`${reviewMarker(`abc${r}`, r)}\nreview`), ours(`<!-- factory-fix round=${r} -->\nfix`)]);
     const { deps, events, target } = harness({ review: { summary: '', findings: [finding('major', 'Still wrong.')] } });

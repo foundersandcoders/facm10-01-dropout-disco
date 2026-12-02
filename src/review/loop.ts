@@ -148,7 +148,9 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
   const phase = d.onPhase ?? (() => {});
   const save = (name: string, data: unknown) => writeFileSync(join(runDir, name), JSON.stringify(data, null, 2) + '\n');
 
-  if (pr.labels.includes(LABELS.reviewAgain.name)) await d.github.clearReviewRequest(pr.number);
+  // A person asking for another look also allows one more fix round past the cap.
+  const requested = pr.labels.includes(LABELS.reviewAgain.name);
+  if (requested) await d.github.clearReviewRequest(pr.number);
   const factoryPr = isFactoryPr(pr);
   await d.workspace.checkoutPr(pr, factoryPr);
   const issueNumber = parseClosedIssue(pr.body);
@@ -163,7 +165,7 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
   const review = await d.reviewer.review({ pr, item, history: history.comments }, d.workspace.dir, signal);
   save('review.json', review);
   const majors = review.findings.filter((f) => f.severity === 'major');
-  const capReached = history.fixes >= d.maxFixRounds;
+  const capReached = history.fixes >= d.maxFixRounds && !requested;
   const fixing = majors.length > 0 && factoryPr && !capReached && !history.blocked;
   await d.github.commentPr(pr.number, reviewComment({ review, sha: pr.headRefOid, round, fixing, capReached, factoryPr, blocked: history.blocked }));
   d.log(`PR #${pr.number}: ${majors.length} major, ${review.findings.length - majors.length} minor${fixing ? '; fixing' : ''}`);
