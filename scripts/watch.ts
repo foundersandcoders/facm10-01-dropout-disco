@@ -100,6 +100,12 @@ function frame(s: StatusResponse | null, width: number, height: number): string 
   const running = s.agents.filter((a) => a.state === 'running').length;
   const state = s.job ? yellow('● WORKING') : s.on ? green('● ON · idle') : dim('● OFF');
   out.push(`${bold('FACTORY')}  ${dim(s.repo)}  ${state}  ${dim(`${running} agent${running === 1 ? '' : 's'} running · up ${dur(Date.now() - s.startedAt)}`)}`);
+  if (s.job) {
+    const what = s.job.kind === 'issue' ? `ISSUE #${s.job.number}` : `PR #${s.job.number}`;
+    const step = LABEL[s.job.phase] ?? s.job.phase;
+    out.push(inverse(yellow(` ${what} `)) + ' ' + bold(cut(s.job.title, width - what.length - step.length - 30)) + '  ' + roleColor(s.job.phase)(`${step}, round ${s.job.round || 1}`) + dim(` · ${dur(Date.now() - s.job.startedAt)}`));
+    out.push(dim(s.job.url));
+  }
   if (s.onlyIssues) out.push(cyan(`Only ${s.onlyIssues.map((n) => `#${n}`).join(', ')}`) + dim(' (ONLY_ISSUES)'));
   for (const b of s.blockers) out.push(red('✗ Cannot turn on: ') + b);
   for (const w of s.warnings) out.push(yellow('! ') + w);

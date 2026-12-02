@@ -152,7 +152,8 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
     listWaiting: () => listByLabel(LABELS.needsFeedback.name),
 
     async claim(issue) {
-      await relabel(issue, LABELS.inProgress.name, [LABELS.ready.name]);
+      // Picnic's docs/agents/issue-tracker.md claims a ticket by assigning it.
+      await gh(['issue', 'edit', String(issue), '-R', repo, '--add-label', LABELS.inProgress.name, '--remove-label', LABELS.ready.name, '--add-assignee', '@me']);
     },
 
     async askForFeedback(issue, question) {
@@ -183,7 +184,7 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
     },
 
     async release(issue) {
-      await gh(['issue', 'edit', String(issue), '-R', repo, '--remove-label', LABELS.inProgress.name, '--remove-label', LABELS.needsFeedback.name]);
+      await gh(['issue', 'edit', String(issue), '-R', repo, '--remove-label', LABELS.inProgress.name, '--remove-label', LABELS.needsFeedback.name, '--remove-assignee', '@me']);
     },
 
     async upsertPullRequest({ branch, title, body, draft }) {

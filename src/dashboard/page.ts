@@ -61,6 +61,10 @@ td.when { color: var(--muted); white-space: nowrap; text-align: right; }
 .events div { padding: 2px 0; }
 .err { color: var(--bad); }
 .scroll { overflow-x: auto; }
+.current { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; background: var(--warn-soft); border-radius: 10px; padding: 12px 16px; }
+.current .tag { font-weight: 700; color: var(--warn); font-family: var(--mono); }
+.current a { font-size: 17px; font-weight: 600; }
+.current .step { border: 0; padding: 0; }
 table.agents td, table.agents th { padding: 6px 8px; white-space: nowrap; font-size: 13px; text-align: left; }
 table.agents th { color: var(--muted); font-weight: 600; font-size: 12px; border-top: 0; }
 table.agents td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); }
@@ -84,6 +88,7 @@ table.agents tr.ended td { color: var(--muted); }
     <span class="spacer"></span>
     <button class="switch" id="switch" disabled>…</button>
   </header>
+  <div id="current"></div>
   <div class="note" id="scope"></div>
   <div id="alerts"></div>
 
@@ -137,6 +142,11 @@ function items(el, list, empty) {
 function render(s) {
   last = s;
   $('repo').textContent = s.repo;
+  const cj = s.job;
+  $('current').innerHTML = cj
+    ? '<div class="current"><span class="tag">' + (cj.kind === 'issue' ? 'ISSUE' : 'PR') + ' #' + cj.number + '</span><a href="' + esc(cj.url) + '" target="_blank" rel="noreferrer">' + esc(cj.title) + '</a><span class="note">' + LABEL[cj.phase] + ', round ' + (cj.round || 1) + ' · ' + dur(Date.now() - cj.startedAt) + '</span></div>'
+    : '';
+  document.title = cj ? (cj.kind === 'issue' ? '#' : 'PR #') + cj.number + ' · Factory' : 'Factory';
   const busy = !!s.job;
   const st = $('state');
   st.className = 'pill ' + (busy ? 'busy' : s.on ? 'on' : 'off');
