@@ -75,6 +75,7 @@ export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors
     '- If a finding is wrong, do not change the code for it. Mark it "disputed" and say why, citing the docs or the spec.',
     '- If a finding is right but you cannot fix it here (a command is refused, a tool is missing), mark it "blocked" and say exactly what was refused. Do not mark it "disputed".',
     '- Delete files with `git rm <path>` (tracked) or `git clean -f <path>` (untracked). Leave no temporary files behind.',
+    '- Last step: run `git status` and check each finding is really fixed there, for example deleted files show as deleted. Report only what `git status` shows.',
     '- Work only inside this directory. Do not commit, branch or push. The factory does that.',
     '- Before you finish, run `pnpm format`, then `pnpm check` and `pnpm test:e2e`, and fix every failure.',
     '',

@@ -129,6 +129,9 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
     'Major findings are fixed automatically and then reviewed again, so a wrong "major" costs a whole round. Be sure.',
     '',
     'For each finding give the file, the line (or null), the problem, why it matters (name the rule or the requirement), and the fix. `summary` is one or two sentences on the PR overall. No findings is a fine answer.',
+    '',
+    'Write in simple, plain English that a busy teammate understands on first read: short sentences, everyday words, no jargon. Each of problem, why and fix is one or two sentences.',
+    'Check that earlier findings are really fixed in the code at HEAD, not just reported as fixed.',
   );
   if (retryReason) lines.push('', `Your previous answer was rejected: ${retryReason}. Answer again.`);
   return lines.join('\n') + '\n';

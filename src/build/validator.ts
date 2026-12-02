@@ -100,7 +100,7 @@ export function buildValidatorPrompt(item: WorkItem, url: string, retryReason?: 
   const lines = [
     `You are testing Picnic, a mobile-first web app, for GitHub issue #${item.number}: "${item.title}".`,
     `The build is served at ${url}. The browser emulates an ${DEVICE} in WebKit. Never open any other site.`,
-    'The source code is in the current directory. You can read it but not change it.',
+    'The source code is in the current directory. You can read it but not change it, and you must not create files in it.',
     '',
     `Read the OpenSpec change ${item.specPath ?? 'that the issue links to'} for the scenarios (WHEN/THEN) that the criteria refer to.`,
     '',
