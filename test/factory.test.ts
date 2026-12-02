@@ -237,7 +237,7 @@ describe('runner', () => {
       push: async (b) => void events.push(`push ${b}`),
     };
     const { d } = deps({ coder: [coderReport] });
-    const review = { reviewer: { review: async () => ({ summary: '', findings: [] }) }, fixer: { run: async () => { throw new Error('unused'); } }, checks: d.checks, maxFixRounds: 3 };
+    const review = { reviewer: { review: async () => ({ summary: '', findings: [], labels: [] }) }, fixer: { run: async () => { throw new Error('unused'); } }, checks: d.checks, maxFixRounds: 3 };
     const status = new FactoryStatus({ repo: 'o/r', stateFile: join(d.runDir, 'state.json'), onlyIssues: o.onlyIssues ?? null });
     if (o.on !== false) status.setOn(true);
     const runner = createRunner({ github, workspace, loop: d, review, runsDir: d.runDir, log: () => {}, status });

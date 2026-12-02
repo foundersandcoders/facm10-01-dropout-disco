@@ -1,4 +1,4 @@
-import type { Feedback, PullRequest } from '../../connectors/github/index.js';
+import { NEEDS_HUMAN_LABELS, REVIEW_GATE_LABELS, type Feedback, type PullRequest } from '../../connectors/github/index.js';
 import { runAgent, type WatchFactory } from '../build/agent.js';
 import type { WorkItem } from '../issue.js';
 
@@ -22,17 +22,35 @@ export interface Finding {
   fix: string;
 }
 
+/** A label from picnic's vocabulary the reviewer wants added, and why. */
+export interface LabelPick {
+  label: string;
+  /** review:* gates go on the PR; needs-human:* go on the issue the PR closes. */
+  target: 'pr' | 'issue';
+  reason: string;
+}
+
 export interface Review {
   summary: string;
   findings: Finding[];
+  labels: LabelPick[];
 }
 
 export const REVIEW_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'findings'],
+  required: ['summary', 'findings', 'labels'],
   properties: {
     summary: { type: 'string' },
+    labels: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['label', 'reason'],
+        properties: { label: { type: 'string', enum: [...REVIEW_GATE_LABELS, ...NEEDS_HUMAN_LABELS] }, reason: { type: 'string' } },
+      },
+    },
     findings: {
       type: 'array',
       items: {
@@ -69,7 +87,13 @@ export function checkReview(value: unknown): Review {
       fix: String(f['fix'] ?? ''),
     } satisfies Finding;
   });
-  return { summary: String(r['summary'] ?? ''), findings };
+  // Only picnic's own vocabulary; anything else is dropped. merge:hold is a maintainer's call.
+  const allowed = new Set<string>([...REVIEW_GATE_LABELS, ...NEEDS_HUMAN_LABELS]);
+  const labels: LabelPick[] = (Array.isArray(r['labels']) ? (r['labels'] as Record<string, unknown>[]) : [])
+    .map((l) => ({ label: String(l['label'] ?? ''), reason: String(l['reason'] ?? '') }))
+    .filter((l) => allowed.has(l.label))
+    .map((l) => ({ ...l, target: l.label.startsWith('needs-human:') ? ('issue' as const) : ('pr' as const) }));
+  return { summary: String(r['summary'] ?? ''), findings, labels };
 }
 
 /** The bar for "major". Everything else is minor and is only reported. */
@@ -152,6 +176,15 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
     'Major findings are fixed automatically and then reviewed again, so a wrong "major" costs a whole round. Be sure.',
     '',
     'For each finding give the file, the line (or null), the problem, why it matters (name the rule or the requirement), and the fix. `summary` is one or two sentences on the PR overall. No findings is a fine answer.',
+    '',
+    '## Labels',
+    '',
+    "Pick labels from picnic's docs/agents/issue-tracker.md, only when they apply to this PR, each with a one-line reason:",
+    '- `review:dependency`: the PR adds a new direct dependency or workspace package.',
+    '- `review:schema`: the PR changes a saved-data format, database schema or public API contract.',
+    '- `review:data-store`: the PR adds or replaces a data store.',
+    '- `needs-human:*` (design, peer-review, product, legal, privacy, security, rollback): a specific action only a person can take before this can merge, for example a Cloudflare check or a teammate review the issue asks for. These go on the issue.',
+    'Never pick `merge:hold`: that is a maintainer’s call. No labels is a fine answer.',
     '',
     'Write in simple, plain English that a busy teammate understands on first read: short sentences, everyday words, no jargon. Each of problem, why and fix is one or two sentences.',
     'Check that earlier findings are really fixed in the code at HEAD, not just reported as fixed.',

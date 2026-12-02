@@ -14,14 +14,33 @@
 // Talks to GitHub through the `gh` CLI, so it uses whatever account `gh` is logged in as.
 
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 export const LABELS = {
   ready: { name: 'ready-for-agent', color: '0e8a16', description: 'Ready for an agent to build' },
   inProgress: { name: 'factory:in-progress', color: 'fbca04', description: 'The factory is working on this' },
   needsFeedback: { name: 'factory:needs-feedback', color: 'd93f0b', description: 'The factory asked a question; reply in a comment' },
   reviewAgain: { name: 'factory:review', color: '1d76db', description: 'Ask the factory to review this PR again' },
+  changesRequested: { name: 'factory:changes-requested', color: 'b60205', description: 'The factory review found major problems that are not fixed yet' },
 } as const;
+
+/** Labels the reviewer may add, from picnic's docs/agents/issue-tracker.md. merge:hold stays a maintainer's call. */
+export const REVIEW_GATE_LABELS = ['review:dependency', 'review:schema', 'review:data-store'] as const;
+export const NEEDS_HUMAN_LABELS = [
+  'needs-human:design',
+  'needs-human:peer-review',
+  'needs-human:product',
+  'needs-human:legal',
+  'needs-human:privacy',
+  'needs-human:security',
+  'needs-human:rollback',
+] as const;
+
+/** A comment on one line of the diff, part of a review. */
+export interface LineComment {
+  path: string;
+  line: number;
+  body: string;
+}
 
 export interface Issue {
   number: number;
@@ -37,14 +56,15 @@ export interface Comment {
   createdAt: string;
 }
 
-/** Runs `gh` with args and returns stdout. Swappable for tests. */
-export type GhRunner = (args: string[]) => Promise<string>;
+/** Runs `gh` with args (and optional stdin) and returns stdout. Swappable for tests. */
+export type GhRunner = (args: string[], stdin?: string) => Promise<string>;
 
-const execFileP = promisify(execFile);
-export const runGh: GhRunner = async (args) => {
-  const { stdout } = await execFileP('gh', args, { maxBuffer: 16 * 1024 * 1024 });
-  return stdout;
-};
+export const runGh: GhRunner = (args, stdin) =>
+  new Promise((resolve, reject) => {
+    const child = execFile('gh', args, { maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(new Error(`${err.message}\n${stderr}`)) : resolve(stdout)));
+    if (stdin !== undefined) child.stdin?.end(stdin);
+    else child.stdin?.end();
+  });
 
 /** One thing a person said on a PR. */
 export interface Feedback {
@@ -98,6 +118,19 @@ export interface GitHubIssues {
   commentPr(pr: number, body: string): Promise<void>;
   markPrDraft(pr: number): Promise<void>;
   setPrBody(pr: number, body: string): Promise<void>;
+  /**
+   * Posts a formal review. REQUEST_CHANGES is not allowed on the factory's own PRs (GitHub
+   * forbids it for the author), so there it becomes COMMENT. Line comments that GitHub
+   * refuses (a line outside the diff) are dropped and folded into the body.
+   * Returns the event actually used.
+   */
+  submitReview(input: { pr: number; event: 'REQUEST_CHANGES' | 'COMMENT'; body: string; lineComments?: LineComment[] }): Promise<'REQUEST_CHANGES' | 'COMMENT'>;
+  /** Dismisses the factory's own earlier "changes requested" reviews on a PR. */
+  dismissOwnChangeRequests(pr: number, message: string): Promise<number>;
+  addLabels(target: number, labels: string[]): Promise<void>;
+  removeLabels(target: number, labels: string[]): Promise<void>;
+  /** The login gh is using (the factory's account). */
+  whoami(): Promise<string>;
   /** Takes the factory:review label off, once the requested review has started. */
   clearReviewRequest(pr: number): Promise<void>;
 }
@@ -127,6 +160,9 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
   const gh = opts.gh ?? runGh;
   const repo = opts.repo;
 
+  let me: string | null = null;
+  const whoami = async () => (me ??= (await gh(['api', 'user', '--jq', '.login'])).trim());
+
   const listByLabel = async (label: string): Promise<Issue[]> => {
     const out = await gh(['issue', 'list', '-R', repo, '--label', label, '--state', 'open', '--limit', '100', '--json', ISSUE_FIELDS]);
     return (JSON.parse(out) as RawIssue[]).map(toIssue).sort((a, b) => a.number - b.number);
@@ -148,7 +184,7 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
   return {
     async ensureLabels() {
       // Only the factory's own labels; ready-for-agent belongs to picnic and is left alone.
-      for (const l of [LABELS.inProgress, LABELS.needsFeedback, LABELS.reviewAgain]) {
+      for (const l of [LABELS.inProgress, LABELS.needsFeedback, LABELS.reviewAgain, LABELS.changesRequested]) {
         await gh(['label', 'create', l.name, '-R', repo, '--color', l.color, '--description', l.description, '--force']);
       }
     },
@@ -232,10 +268,58 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
     },
 
     async getPrComments(pr) {
-      const out = await gh(['pr', 'view', String(pr), '-R', repo, '--json', 'comments']);
-      const raw = JSON.parse(out) as { comments: { author: { login: string } | null; body: string; createdAt: string }[] };
-      return raw.comments.map((c) => ({ author: c.author?.login ?? 'ghost', body: c.body, createdAt: c.createdAt }));
+      // The factory's reviews carry its markers too, so its history is comments plus reviews.
+      const out = await gh(['pr', 'view', String(pr), '-R', repo, '--json', 'comments,reviews']);
+      const raw = JSON.parse(out) as {
+        comments: { author: { login: string } | null; body: string; createdAt: string }[];
+        reviews?: { author: { login: string } | null; body: string; submittedAt: string }[];
+      };
+      return [
+        ...raw.comments.map((c) => ({ author: c.author?.login ?? 'ghost', body: c.body, createdAt: c.createdAt })),
+        ...(raw.reviews ?? []).map((r) => ({ author: r.author?.login ?? 'ghost', body: r.body, createdAt: r.submittedAt })),
+      ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     },
+
+    async submitReview({ pr, event, body, lineComments = [] }) {
+      const me = await whoami();
+      const view = JSON.parse(await gh(['pr', 'view', String(pr), '-R', repo, '--json', 'author,headRefOid'])) as { author: { login: string } | null; headRefOid: string };
+      const used = event === 'REQUEST_CHANGES' && view.author?.login === me ? 'COMMENT' : event;
+      const post = async (comments: LineComment[], text: string) => {
+        const payload = JSON.stringify({ commit_id: view.headRefOid, event: used, body: `${FACTORY_MARKER}\n${text}`, comments: comments.map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: c.body })) });
+        await gh(['api', '-X', 'POST', `repos/${repo}/pulls/${pr}/reviews`, '--input', '-', '--silent'], payload);
+      };
+      try {
+        await post(lineComments, body);
+      } catch {
+        // Usually a line outside the diff. The findings are all in the body anyway.
+        await post([], body);
+      }
+      return used;
+    },
+
+    async dismissOwnChangeRequests(pr, message) {
+      const me = await whoami();
+      const reviews = JSON.parse(await gh(['api', `repos/${repo}/pulls/${pr}/reviews`, '--paginate'])) as { id: number; state: string; user: { login: string } | null }[];
+      let n = 0;
+      for (const r of reviews) {
+        if (r.state !== 'CHANGES_REQUESTED' || r.user?.login !== me) continue;
+        await gh(['api', '-X', 'PUT', `repos/${repo}/pulls/${pr}/reviews/${r.id}/dismissals`, '-f', `message=${message}`, '-f', 'event=DISMISS', '--silent']);
+        n++;
+      }
+      return n;
+    },
+
+    async addLabels(target, labels) {
+      if (labels.length === 0) return;
+      await gh(['issue', 'edit', String(target), '-R', repo, ...labels.flatMap((l) => ['--add-label', l])]);
+    },
+
+    async removeLabels(target, labels) {
+      if (labels.length === 0) return;
+      await gh(['issue', 'edit', String(target), '-R', repo, ...labels.flatMap((l) => ['--remove-label', l])]);
+    },
+
+    whoami,
 
     async getPrFeedback(pr) {
       const view = JSON.parse(await gh(['pr', 'view', String(pr), '-R', repo, '--json', 'comments,reviews'])) as {
@@ -251,7 +335,7 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
       }[];
       const out: Feedback[] = [
         ...view.comments.filter((c) => !c.body.startsWith(FACTORY_MARKER)).map((c) => ({ kind: 'comment' as const, author: c.author?.login ?? 'ghost', createdAt: c.createdAt, body: c.body })),
-        ...view.reviews.filter((r) => r.body.trim() || r.state !== 'COMMENTED').map((r) => ({ kind: 'review' as const, author: r.author?.login ?? 'ghost', createdAt: r.submittedAt, body: r.body, state: r.state })),
+        ...view.reviews.filter((r) => !r.body.startsWith(FACTORY_MARKER) && (r.body.trim() || r.state !== 'COMMENTED')).map((r) => ({ kind: 'review' as const, author: r.author?.login ?? 'ghost', createdAt: r.submittedAt, body: r.body, state: r.state })),
         ...lines.filter((l) => !l.body.startsWith(FACTORY_MARKER)).map((l) => ({ kind: 'line' as const, author: l.user?.login ?? 'ghost', createdAt: l.created_at, body: l.body, path: l.path, line: l.line })),
       ];
       return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
