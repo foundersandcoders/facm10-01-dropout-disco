@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FACTORY_MARKER, type Comment, type GitHubIssues, type PullRequest } from '../../connectors/github/index.js';
+import { FACTORY_MARKER, LABELS, type Comment, type GitHubIssues, type PullRequest } from '../../connectors/github/index.js';
 import type { ChecksOutcome } from '../build/checks.js';
 import type { Logger } from '../build/loop.js';
 import { parseClosedIssue, toWorkItem, type WorkItem } from '../issue.js';
@@ -128,7 +128,8 @@ export async function prsToReview(github: GitHubIssues): Promise<{ pr: PullReque
   for (const pr of await github.listOpenPullRequests()) {
     if (pr.isDraft) continue;
     const history = readHistory(await github.getPrComments(pr.number));
-    if (!history.reviewedShas.has(pr.headRefOid)) out.push({ pr, history });
+    // A person can ask for another look with the factory:review label, even with no new commit.
+    if (!history.reviewedShas.has(pr.headRefOid) || pr.labels.includes(LABELS.reviewAgain.name)) out.push({ pr, history });
   }
   return out;
 }
@@ -147,6 +148,7 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
   const phase = d.onPhase ?? (() => {});
   const save = (name: string, data: unknown) => writeFileSync(join(runDir, name), JSON.stringify(data, null, 2) + '\n');
 
+  if (pr.labels.includes(LABELS.reviewAgain.name)) await d.github.clearReviewRequest(pr.number);
   const factoryPr = isFactoryPr(pr);
   await d.workspace.checkoutPr(pr, factoryPr);
   const issueNumber = parseClosedIssue(pr.body);

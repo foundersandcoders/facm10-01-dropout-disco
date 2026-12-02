@@ -19,6 +19,7 @@ const pr = (over: Partial<PullRequest> = {}): PullRequest => ({
   headRefOid: 'aaaaaaa1111111',
   baseRefName: 'main',
   isDraft: false,
+  labels: [],
   ...over,
 });
 
@@ -37,6 +38,7 @@ function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullReq
     getIssue: async (n: number) => ({ number: n, title: 'Issue', body: 'Spec: openspec/changes/x/', url: '', labels: [] }),
     commentPr: async (n: number, body: string) => void events.push(`comment ${n}: ${body.split('\n')[1]}`),
     markPrDraft: async (n: number) => void events.push(`draft ${n}`),
+    clearReviewRequest: async (n: number) => void events.push(`clear ${n}`),
   } as unknown as GitHubIssues;
   const workspace: Workspace = {
     dir: '/repo',
@@ -112,6 +114,15 @@ describe('review loop', () => {
     expect(fixerPrompts[1]!.sessionId).toBe('fix-1');
     expect(fixerPrompts[1]!.prompt).toContain('lint error');
     expect(events).toContain('draft 20');
+  });
+
+  it('reviews again when a person adds factory:review, and clears the label', async () => {
+    const asked = pr({ labels: ['factory:review'] });
+    const h = harness({ review: { summary: '', findings: [] }, target: asked, comments: [ours(`${reviewMarker(asked.headRefOid, 1)}\nok`)] });
+    const [pending] = await prsToReview(h.github);
+    expect(pending?.pr.number).toBe(20);
+    await reviewPr(asked, pending!.history, h.deps, signal);
+    expect(h.events[0]).toBe('clear 20');
   });
 
   it('only picks non-draft PRs whose head commit is unreviewed', async () => {

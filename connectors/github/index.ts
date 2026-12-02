@@ -20,6 +20,7 @@ export const LABELS = {
   ready: { name: 'ready-for-agent', color: '0e8a16', description: 'Ready for an agent to build' },
   inProgress: { name: 'factory:in-progress', color: 'fbca04', description: 'The factory is working on this' },
   needsFeedback: { name: 'factory:needs-feedback', color: 'd93f0b', description: 'The factory asked a question; reply in a comment' },
+  reviewAgain: { name: 'factory:review', color: '1d76db', description: 'Ask the factory to review this PR again' },
 } as const;
 
 export interface Issue {
@@ -56,6 +57,7 @@ export interface PullRequest {
   headRefOid: string;
   baseRefName: string;
   isDraft: boolean;
+  labels: string[];
 }
 
 export interface GitHubIssues {
@@ -81,6 +83,8 @@ export interface GitHubIssues {
   getPrComments(pr: number): Promise<Comment[]>;
   commentPr(pr: number, body: string): Promise<void>;
   markPrDraft(pr: number): Promise<void>;
+  /** Takes the factory:review label off, once the requested review has started. */
+  clearReviewRequest(pr: number): Promise<void>;
 }
 
 /** Marker the factory puts in its own comments, so it can tell them from human ones even when posting as a shared account. */
@@ -129,7 +133,7 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
   return {
     async ensureLabels() {
       // Only the factory's own labels; ready-for-agent belongs to picnic and is left alone.
-      for (const l of [LABELS.inProgress, LABELS.needsFeedback]) {
+      for (const l of [LABELS.inProgress, LABELS.needsFeedback, LABELS.reviewAgain]) {
         await gh(['label', 'create', l.name, '-R', repo, '--color', l.color, '--description', l.description, '--force']);
       }
     },
@@ -205,9 +209,11 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
     },
 
     async listOpenPullRequests() {
-      const out = await gh(['pr', 'list', '-R', repo, '--state', 'open', '--limit', '100', '--json', 'number,title,body,url,author,headRefName,headRefOid,baseRefName,isDraft']);
-      const raw = JSON.parse(out) as (Omit<PullRequest, 'author'> & { author: { login: string } | null })[];
-      return raw.map((p) => ({ ...p, body: p.body ?? '', author: p.author?.login ?? 'ghost' })).sort((a, b) => a.number - b.number);
+      const out = await gh(['pr', 'list', '-R', repo, '--state', 'open', '--limit', '100', '--json', 'number,title,body,url,author,headRefName,headRefOid,baseRefName,isDraft,labels']);
+      const raw = JSON.parse(out) as (Omit<PullRequest, 'author' | 'labels'> & { author: { login: string } | null; labels?: { name: string }[] })[];
+      return raw
+        .map((p) => ({ ...p, body: p.body ?? '', author: p.author?.login ?? 'ghost', labels: (p.labels ?? []).map((l) => l.name) }))
+        .sort((a, b) => a.number - b.number);
     },
 
     async getPrComments(pr) {
@@ -218,6 +224,10 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
 
     async commentPr(pr, body) {
       await gh(['pr', 'comment', String(pr), '-R', repo, '--body', `${FACTORY_MARKER}\n${body}`]);
+    },
+
+    async clearReviewRequest(pr) {
+      await gh(['pr', 'edit', String(pr), '-R', repo, '--remove-label', LABELS.reviewAgain.name]);
     },
 
     async markPrDraft(pr) {

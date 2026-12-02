@@ -68,6 +68,8 @@ It is driven by pull requests, not issues. It runs on every open PR on picnic th
 - **Reviewer** ([reviewer](src/review/reviewer.ts)): follows picnic's own `.agents/skills/code-review` skill, on its two axes: Standards (picnic's documented rules plus its smell baseline) and Spec (the issue the PR closes, and its OpenSpec change). It sees the earlier rounds on the PR, so it can check fixes and accept good disputes. It never sees the coder's own account of the work.
 - **Major** means: a requirement, scenario or criterion missed; a bug or lost data; a broken rule from picnic's docs that matters (package boundaries, validation at the boundary, strict TypeScript, mocking Picnic's own modules, a required test missing, unrequested behaviour); or a security or privacy problem. Everything else is minor. When in doubt, minor.
 - **Fixer** ([fixer](src/review/fixer.ts)): starts fresh each round and gets only the major findings. It fixes exactly those, or disputes one with a reason instead of changing code.
+- To ask for another review without a new commit, add the `factory:review` label to the PR. The factory removes it when the review starts.
+- The fixer answers each finding with fixed, disputed (it thinks the finding is wrong, with a reason) or blocked (right, but a command it needed was refused). A blocked fix stops the loop: that is a factory problem, and a person takes over.
 - The loop keeps its state in hidden markers in the factory's PR comments: which commits were reviewed and how many fix rounds ran.
 - The behaviour validator does not run again after a fix. Picnic's checks, including the e2e test, do.
 
