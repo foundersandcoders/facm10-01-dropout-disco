@@ -201,7 +201,7 @@ function render(s) {
         '</td><td class="num">' + a.toolCalls + '</td><td class="num">' + (a.costUsd == null ? '–' : '$' + a.costUsd.toFixed(2)) + '</td><td>' + esc(a.lastTool) + '</td></tr>').join('') + '</table>'
     : '<div class="empty">No agent has run yet.</div>';
   $('box').innerHTML = s.box.length
-    ? '<table class="agents"><tr><th></th><th>PID</th><th>Project</th><th>Model</th><th>Elapsed</th><th>Active</th><th>Context</th></tr>' +
+    ? '<table class="agents"><tr><th></th><th>PID</th><th>Session</th><th>Project</th><th>Model</th><th>Elapsed</th><th>Active</th><th>Context</th></tr>' +
       s.box.map((b) => { const idle = b.lastActiveAt == null ? null : Date.now() - b.lastActiveAt;
         return '<tr><td><span class="dot" style="background:' + (idle != null && idle < 60000 ? 'var(--accent)' : 'var(--line)') + '"></span></td><td class="num">' + b.pid + '</td><td>' + esc(b.cwd) + '</td><td>' + model(b.model) +
           '</td><td class="num">' + dur(b.elapsedMs) + '</td><td>' + (idle == null ? '?' : idle < 60000 ? 'now' : dur(idle) + ' ago') + '</td><td>' + bar(b.contextTokens, b.contextWindow) + '</td></tr>'; }).join('') + '</table>'

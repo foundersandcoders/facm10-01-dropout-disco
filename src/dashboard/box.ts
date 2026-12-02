@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { closeSync, existsSync, openSync, readdirSync, readlinkSync, readSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextWindowFor } from '../status.js';
@@ -19,6 +19,22 @@ export interface BoxSession {
   contextWindow: number;
   /** When its transcript was last written: a rough "last active". */
   lastActiveAt: number | null;
+  /** The session's name and status, from ~/.claude/sessions/<pid>.json, when there is one. */
+  name: string | null;
+  status: string | null;
+}
+
+/** Claude Code's own record of a running session: ~/.claude/sessions/<pid>.json. */
+function sessionRecord(home: string, pid: number): { sessionId?: string; name?: string; status?: string } | null {
+  const file = join(home, '.claude', 'sessions', `${pid}.json`);
+  if (!existsSync(file)) return null;
+  try {
+    const r = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    const str = (k: string) => (typeof r[k] === 'string' ? (r[k] as string) : undefined);
+    return { sessionId: str('sessionId'), name: str('name'), status: str('status') };
+  } catch {
+    return null;
+  }
 }
 
 export const projectDirName = (cwd: string) => cwd.replace(/[^a-zA-Z0-9]/g, '-');
@@ -81,10 +97,22 @@ export function scanBox(o: { homes?: string[]; contextWindow?: number } = {}): B
     } catch {
       /* another user's process */
     }
-    const s: BoxSession = { pid, cwd, elapsedMs: Number(m[2]) * 1000, model: null, contextTokens: null, contextWindow: contextWindowFor(null, o.contextWindow), lastActiveAt: null };
+    const s: BoxSession = { pid, cwd, elapsedMs: Number(m[2]) * 1000, model: null, contextTokens: null, contextWindow: contextWindowFor(null, o.contextWindow), lastActiveAt: null, name: null, status: null };
     for (const home of homes) {
-      const file = cwd === '?' ? null : newestTranscript(join(home, '.claude', 'projects', projectDirName(cwd)));
-      if (!file) continue;
+      if (cwd === '?') break;
+      const dir = join(home, '.claude', 'projects', projectDirName(cwd));
+      // Prefer the session's own transcript: several sessions can share one folder.
+      const rec = sessionRecord(home, pid);
+      if (rec) {
+        s.name = rec.name ?? null;
+        s.status = rec.status ?? null;
+      }
+      const own = rec?.sessionId ? join(dir, `${rec.sessionId}.jsonl`) : null;
+      const file = own && existsSync(own) ? own : rec ? null : newestTranscript(dir);
+      if (!file) {
+        if (rec) break;
+        continue;
+      }
       try {
         const u = lastUsage(file);
         s.model = u.model;

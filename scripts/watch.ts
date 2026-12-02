@@ -187,12 +187,12 @@ function frame(s: StatusResponse | null, width: number, height: number): string 
   rule('THIS BOX', 'every other Claude Code session in the container');
   if (s.box.length === 0) out.push(dim('None.'));
   else {
-    out.push(dim(pad('', 2) + pad('PID', 7, true) + '  ' + pad('PROJECT', 34) + pad('MODEL', 12) + pad('ELAPSED', 8, true) + '  ' + pad('ACTIVE', 9) + 'CONTEXT'));
+    out.push(dim(pad('', 2) + pad('PID', 7, true) + '  ' + pad('SESSION', 22) + pad('PROJECT', 26) + pad('MODEL', 12) + pad('ELAPSED', 8, true) + '  ' + pad('ACTIVE', 9) + 'CONTEXT'));
     for (const b of s.box.slice(0, 6)) {
       const idleMs = b.lastActiveAt === null ? null : Date.now() - b.lastActiveAt;
       const active = idleMs === null ? dim('?') : idleMs < 60_000 ? green('now') : idleMs < 15 * 60_000 ? yellow(`${dur(idleMs)} ago`) : dim(`${dur(idleMs)} ago`);
       const dot = idleMs !== null && idleMs < 60_000 ? green('●') : dim('○');
-      out.push(pad(dot, 2) + pad(String(b.pid), 7, true) + '  ' + pad(shortPath(b.cwd), 34) + pad(dim(shortModel(b.model)), 12) + pad(dur(b.elapsedMs), 8, true) + '  ' + pad(active, 9) + contextBar(b.contextTokens, b.contextWindow));
+      out.push(pad(dot, 2) + pad(String(b.pid), 7, true) + '  ' + pad(b.name ?? dim('–'), 22) + pad(shortPath(b.cwd), 26) + pad(dim(shortModel(b.model)), 12) + pad(dur(b.elapsedMs), 8, true) + '  ' + pad(active, 9) + contextBar(b.contextTokens, b.contextWindow));
     }
     if (s.box.length > 6) out.push(dim(`…and ${s.box.length - 6} more`));
   }
