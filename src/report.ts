@@ -46,6 +46,38 @@ export function prBody(item: WorkItem, o: LoopOutcome): string {
   return sections.join('\n\n') + '\n';
 }
 
+/** The parts of picnic's PR template an agent fills in. */
+export interface PrDescription {
+  summary: string;
+  product: string[];
+  decisions: string[];
+  dependencies: string[];
+  differsFromSpec: string[];
+  ownerMustDo: string[];
+  checked: string[];
+  notChecked: string[];
+}
+
+/**
+ * Picnic's PR template from description fields, for when a fixer has changed the PR.
+ * Same sections and wording as `prBody`.
+ */
+export function renderPrDescription(d: PrDescription, o: { specPath: string | null; issueNumber: number | null; draftNote?: string }): string {
+  const sections: string[] = [];
+  if (o.draftNote) sections.push(`> [!NOTE]\n> ${o.draftNote}`);
+  sections.push(
+    d.summary.trim(),
+    `Spec: ${o.specPath ?? 'none named in the issue'}${o.issueNumber !== null ? `\nIssue: Closes #${o.issueNumber}` : ''}`,
+    `Product:\n${bullets(d.product, 'None')}`,
+    `Decisions:\n${bullets(d.decisions, 'None')}`,
+    `Dependencies:\n${bullets(d.dependencies, 'None')}`,
+    `Differs from the spec:\n${bullets(d.differsFromSpec, 'Nothing')}`,
+  );
+  if (d.ownerMustDo.length > 0) sections.push(`Owner must do:\n${bullets(d.ownerMustDo, '')}`);
+  sections.push(`Checked:\n${bullets(d.checked, 'Nothing yet')}`, `Not checked:\n${bullets(d.notChecked, 'Nothing')}`);
+  return sections.join('\n\n') + '\n';
+}
+
 /** All the coder's questions in one comment, numbered so people can answer "1: B". */
 export function questionsComment(questions: CoderQuestion[], prUrl: string | null): string {
   const lines = [

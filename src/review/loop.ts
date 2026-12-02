@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { FACTORY_MARKER, LABELS, type Comment, type GitHubIssues, type PullRequest } from '../../connectors/github/index.js';
 import type { ChecksOutcome } from '../build/checks.js';
 import type { Logger } from '../build/loop.js';
-import { parseClosedIssue, toWorkItem, type WorkItem } from '../issue.js';
+import { parseClosedIssue, parseSpecPath, toWorkItem, type WorkItem } from '../issue.js';
+import { renderPrDescription } from '../report.js';
 import type { Phase } from '../status.js';
 import type { Workspace } from '../workspace.js';
 import { buildFixerPrompt, buildFixerRetryPrompt, formatFinding, type FixReport, type Fixer } from './fixer.js';
@@ -181,7 +182,7 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
   // Fresh fixer; one retry in the same session if the checks fail.
   const fixRound = history.fixes + 1;
   phase('fixer', fixRound);
-  let fix = await d.fixer.run({ prompt: buildFixerPrompt(pr.number, item, majors, feedback), repoDir: d.workspace.dir, findings: majors.length, signal });
+  let fix = await d.fixer.run({ prompt: buildFixerPrompt(pr.number, item, majors, feedback, pr.body), repoDir: d.workspace.dir, findings: majors.length, signal });
   phase('checks', fixRound);
   let checks = await d.checks(d.workspace.dir, signal);
   if (!checks.ok) {
@@ -195,5 +196,14 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
 
   if (await d.workspace.commitAll(`Fix review round ${round} on #${pr.number}`)) await d.workspace.push(pr.headRefName);
   if (!checks.ok) await d.github.markPrDraft(pr.number);
+  // The description is part of the fix: it becomes the commit message on main.
+  if (fix.report.description.summary.trim()) {
+    const body = renderPrDescription(fix.report.description, {
+      specPath: item?.specPath ?? parseSpecPath(pr.body),
+      issueNumber,
+      draftNote: checks.ok ? undefined : '**The factory moved this PR back to draft:** checks still fail after the fix. A person needs to look.',
+    });
+    await d.github.setPrBody(pr.number, body);
+  }
   await d.github.commentPr(pr.number, fixComment(fixRound, majors, fix.report, checks.ok));
 }

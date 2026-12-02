@@ -3,6 +3,7 @@ import { runAgent, type WatchFactory } from '../build/agent.js';
 import { writerArgs } from '../build/coder.js';
 import type { WorkItem } from '../issue.js';
 import { formatFeedback, type Finding } from './reviewer.js';
+import type { PrDescription } from '../report.js';
 import type { Feedback } from '../../connectors/github/index.js';
 
 /**
@@ -22,14 +23,31 @@ export interface FixResponse {
 export interface FixReport {
   summary: string;
   responses: FixResponse[];
+  /** The whole PR description, rewritten to match the PR after this fix. */
+  description: PrDescription;
 }
 
 export const FIX_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'responses'],
+  required: ['summary', 'responses', 'description'],
   properties: {
     summary: { type: 'string' },
+    description: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['summary', 'product', 'decisions', 'dependencies', 'differsFromSpec', 'ownerMustDo', 'checked', 'notChecked'],
+      properties: {
+        summary: { type: 'string' },
+        product: { type: 'array', items: { type: 'string' } },
+        decisions: { type: 'array', items: { type: 'string' } },
+        dependencies: { type: 'array', items: { type: 'string' } },
+        differsFromSpec: { type: 'array', items: { type: 'string' } },
+        ownerMustDo: { type: 'array', items: { type: 'string' } },
+        checked: { type: 'array', items: { type: 'string' } },
+        notChecked: { type: 'array', items: { type: 'string' } },
+      },
+    },
     responses: {
       type: 'array',
       items: {
@@ -52,7 +70,19 @@ export function checkFixReport(value: unknown, count: number): FixReport {
   const responses = (Array.isArray(r['responses']) ? (r['responses'] as Record<string, unknown>[]) : [])
     .map((x) => ({ finding: Number(x['finding']), action: x['action'] === 'disputed' || x['action'] === 'blocked' ? x['action'] : 'fixed', note: String(x['note'] ?? '') }) as FixResponse)
     .filter((x) => Number.isInteger(x.finding) && x.finding >= 1 && x.finding <= count);
-  return { summary: String(r['summary'] ?? ''), responses };
+  const d = (r['description'] ?? {}) as Record<string, unknown>;
+  const list = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).map(String) : []);
+  const description: PrDescription = {
+    summary: String(d['summary'] ?? ''),
+    product: list('product'),
+    decisions: list('decisions'),
+    dependencies: list('dependencies'),
+    differsFromSpec: list('differsFromSpec'),
+    ownerMustDo: list('ownerMustDo'),
+    checked: list('checked'),
+    notChecked: list('notChecked'),
+  };
+  return { summary: String(r['summary'] ?? ''), responses, description };
 }
 
 export function formatFinding(f: Finding, n: number): string {
@@ -60,7 +90,7 @@ export function formatFinding(f: Finding, n: number): string {
   return `${n}. \`${where}\`: ${f.problem} Why: ${f.why} Suggested fix: ${f.fix}`;
 }
 
-export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors: Finding[], feedback: Feedback[] = []): string {
+export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors: Finding[], feedback: Feedback[] = [], currentDescription = ''): string {
   return [
     `You are fixing pull request #${prNumber} on Picnic. Its branch is checked out in this directory.`,
     item ? `It delivers issue #${item.number}, "${item.title}", and the OpenSpec change ${item.specPath ?? 'that the issue links to'}.` : '',
@@ -83,7 +113,14 @@ export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors
     '- Work only inside this directory. Do not commit, branch or push. The factory does that.',
     '- Before you finish, run `pnpm format`, then `pnpm check` and `pnpm test:e2e`, and fix every failure.',
     '',
-    'Answer with the structured report: one response for every finding number, and a one-sentence summary.',
+    '',
+    'Last task: update the PR description. It becomes the commit message on main, so it must describe the whole PR as it is after your fix, not only your fix. Start from the current description below. Remove anything no longer true (for example an "Owner must do" step that is already done, or a file that is gone), add what your fix changed, and keep everything still true. Fill `description` with the template parts; the factory adds the Spec and Issue lines.',
+    '',
+    'Current PR description:',
+    '',
+    currentDescription.trim() || '(empty)',
+    '',
+    'Answer with the structured report: one response for every finding number, a one-sentence summary, and the updated `description`.',
   ]
     .filter((l, i, all) => l !== '' || all[i - 1] !== '')
     .join('\n') + '\n';

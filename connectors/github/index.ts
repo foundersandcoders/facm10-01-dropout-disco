@@ -97,6 +97,7 @@ export interface GitHubIssues {
   getPrFeedback(pr: number): Promise<Feedback[]>;
   commentPr(pr: number, body: string): Promise<void>;
   markPrDraft(pr: number): Promise<void>;
+  setPrBody(pr: number, body: string): Promise<void>;
   /** Takes the factory:review label off, once the requested review has started. */
   clearReviewRequest(pr: number): Promise<void>;
 }
@@ -262,6 +263,10 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
 
     async clearReviewRequest(pr) {
       await gh(['pr', 'edit', String(pr), '-R', repo, '--remove-label', LABELS.reviewAgain.name]);
+    },
+
+    async setPrBody(pr, body) {
+      await gh(['pr', 'edit', String(pr), '-R', repo, '--body', body]);
     },
 
     async markPrDraft(pr) {

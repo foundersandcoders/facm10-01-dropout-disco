@@ -39,6 +39,7 @@ function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullReq
     getIssue: async (n: number) => ({ number: n, title: 'Issue', body: 'Spec: openspec/changes/x/', url: '', labels: [] }),
     commentPr: async (n: number, body: string) => void events.push(`comment ${n}: ${body.split('\n')[1]}`),
     markPrDraft: async (n: number) => void events.push(`draft ${n}`),
+    setPrBody: async (n: number, body: string) => void events.push(`body ${n}: ${body.split('\n')[0]} | ${body.includes('Issue: Closes #5') ? 'closes #5' : 'NO CLOSES'}`),
     clearReviewRequest: async (n: number) => void events.push(`clear ${n}`),
   } as unknown as GitHubIssues;
   const workspace: Workspace = {
@@ -53,7 +54,7 @@ function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullReq
     async run({ prompt, sessionId }) {
       fixerPrompts.push({ prompt, sessionId });
       events.push('fixer');
-      return { report: { summary: 'Fixed.', responses: [{ finding: 1, action: 'fixed', note: 'now parsed' }] }, sessionId: 'fix-1' };
+      return { report: { summary: 'Fixed.', responses: [{ finding: 1, action: 'fixed', note: 'now parsed' }], description: desc }, sessionId: 'fix-1' };
     },
   };
   const checks = o.checks ?? [ok];
@@ -71,6 +72,7 @@ function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullReq
 }
 
 const signal = new AbortController().signal;
+const desc = { summary: 'A person can read the version in the menu.', product: ['Version in the menu'], decisions: [], dependencies: [], differsFromSpec: [], ownerMustDo: [], checked: ['`pnpm check`: passed'], notChecked: [] };
 
 describe('review loop', () => {
   it('sends only major findings to a fresh fixer, then pushes', async () => {
@@ -81,6 +83,7 @@ describe('review loop', () => {
       'comment 20: **Factory review, round 1** (commit aaaaaaa)',
       'fixer',
       'push factory/issue-5',
+      'body 20: A person can read the version in the menu. | closes #5',
       'comment 20: **Factory fix, round 1**',
     ]);
     expect(fixerPrompts[0]!.sessionId).toBeUndefined();
@@ -173,7 +176,7 @@ describe("teammates' feedback", () => {
 describe('blocked fixer', () => {
   it('stops fixing once a fixer was blocked, and says why', async () => {
     const { deps, events, target } = harness({ review: { summary: '', findings: [finding('major', 'Delete the debug file.')] } });
-    const blockedFixer: Fixer = { run: async () => ({ report: { summary: '', responses: [{ finding: 1, action: 'blocked', note: 'rm was refused' }] }, sessionId: null }) };
+    const blockedFixer: Fixer = { run: async () => ({ report: { summary: '', responses: [{ finding: 1, action: 'blocked', note: 'rm was refused' }], description: { ...desc, summary: '' } }, sessionId: null }) };
     await reviewPr(target, readHistory([]), { ...deps, fixer: blockedFixer }, signal);
     const fixNote = events.find((e) => e.includes('Factory fix'));
     expect(fixNote).toBeDefined();
@@ -195,6 +198,12 @@ describe('prompts and comments', () => {
     expect(p).toContain('.agents/skills/code-review/SKILL.md');
     expect(p).toContain('git diff origin/main...HEAD');
     expect(p).toContain('When in doubt, it is minor.');
+  });
+
+  it('fixer rewrites the PR description from the current one', () => {
+    const p = buildFixerPrompt(20, null, [finding('major', 'X.')], [], 'Owner must do:\n- Delete the debug config');
+    expect(p).toContain('Last task: update the PR description');
+    expect(p).toContain('- Delete the debug config');
   });
 
   it('fixer may dispute instead of changing code', () => {
