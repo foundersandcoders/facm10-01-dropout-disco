@@ -15,7 +15,10 @@
     "demo": "tsx scripts/demo/dashboard.ts",
     "ceo": "tsx src/ceo/main.ts",
     "ceo:once": "tsx src/ceo/main.ts --once",
-    "supervise": "tsx scripts/supervise.ts"
+    "supervise": "tsx scripts/supervise.ts",
+    "watchdog": "tsx scripts/watchdog.ts",
+    "up": "tsx scripts/up.ts",
+    "down": "tsx scripts/down.ts"
   },
   "engines": {
     "node": ">=22"

@@ -402,6 +402,26 @@ describe('restart', () => {
     expect(lines.join('')).toContain('stopping everything');
   });
 
+  it('the supervisor restarts a crashed factory, and gives up after a crash loop', async () => {
+    const dir = tmp('ceo-sup3-');
+    const counter = join(dir, 'count');
+    // Crashes (exit 1) twice, then stops cleanly.
+    const script = join(dir, 'child.mjs');
+    writeFileSync(script, `import fs from 'node:fs';\nconst f=${JSON.stringify(counter)};\nconst n=fs.existsSync(f)?Number(fs.readFileSync(f,'utf8')):0;\nfs.writeFileSync(f,String(n+1));\nprocess.exit(n<2?1:0);\n`);
+    const lines: string[] = [];
+    const s = supervise({ cwd: dir, env: process.env, factory: { name: 'factory', cmd: process.execPath, args: [script] }, crashDelaysMs: [10], print: (l) => lines.push(l) });
+    expect(await s.done).toBe(0);
+    expect(readFileSync(counter, 'utf8')).toBe('3');
+    expect(lines.join('')).toContain('crashed (exit 1); starting it again');
+
+    const always = join(dir, 'always.mjs');
+    writeFileSync(always, 'process.exit(1);\n');
+    let gaveUp = '';
+    const s2 = supervise({ cwd: dir, env: process.env, factory: { name: 'factory', cmd: process.execPath, args: [always] }, crashDelaysMs: [10], print: () => {}, onGiveUp: (w) => (gaveUp = w) });
+    expect(await s2.done).toBe(1);
+    expect(gaveUp).toContain('crashed 6 times');
+  });
+
   it('the supervisor stops both children on stop()', async () => {
     const dir = tmp('ceo-sup2-');
     const forever = join(dir, 'f.mjs');

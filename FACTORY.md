@@ -120,8 +120,9 @@ Picnic needs Node 24. The box has Node 22, so Node 24 is installed in `~/.local/
 npm ci
 cp .env.example .env      # agent credentials, CODER_SANDBOX, ONLY_ISSUES
 npm run doctor            # no model calls: Node 24, sandbox, picnic's checks, serving the build
-tmux new-session -d -s factory 'npm run supervise'   # factory + CEO; see "The CEO"
-tmux attach -t factory    # watch the log; Ctrl-b d to leave it running, Ctrl-c to stop both
+npm run up                # factory + CEO + watchdog, kept running; see "Hands-off"
+npm run watch             # the dashboard
+npm run down              # stop everything, and keep it stopped
 npm run once              # alternatively: one tick, even when switched off, then exit
 npm run issues -- ready   # what the factory would take next
 ```
@@ -156,6 +157,17 @@ Do not set `DASHBOARD_HOST=0.0.0.0` on a network you do not trust: the switch ha
 
 Each agent's full event stream is saved next to its prompts and reports in the job's run folder, as `transcript-<step>-round-<n>.jsonl`.
 
+### Hands-off
+
+Nobody should have to restart the factory.
+
+- **Restart requests.** When the CEO changes the factory's code, the supervisor restarts the factory between jobs (below, under "Restarts").
+- **Crashes.** The supervisor starts a crashed factory or CEO again, after 5 s, 30 s, 2 min, then 5 min. More than 5 crashes in 30 minutes is a crash loop: it gives up, writes why in `$FACTORY_WORK_DIR/gave-up`, and the watchdog leaves it alone until someone runs `npm run up`. A clean exit (code 0) is a deliberate stop.
+- **A missing supervisor.** The watchdog (tmux session `factory-watchdog`) checks every minute that the supervisor is running and starts it in tmux session `factory` if not. The supervisor in turn starts the watchdog again if it is gone. After `npm run down` or Ctrl-C (the file `$FACTORY_WORK_DIR/stopped`) the watchdog leaves things stopped.
+- **The agent token.** The agents need `CLAUDE_CODE_OAUTH_TOKEN`. On this box it lives only in the user's shell. The first supervised start saves it to `$FACTORY_WORK_DIR/secrets/agent-token` (folder 0700, file 0600, this user only), and every later start reads it, so the watchdog, the CEO or a teammate's shell can start the factory. The agents already get this token in their environment, so the file widens nothing. A new token in the shell replaces the saved one on the next start.
+- **What still needs a person.** A container restart ends every process, and the box has no cron, systemd or root to bring them back: after one, run `npm run up` once from any shell. A crash loop also waits for a person, on purpose.
+- `npm run up` never cuts a job short: if a factory started some other way is busy, it says so and asks to be run again when idle (`--now` overrides).
+
 ## The CEO
 
 A second agent that watches the factory and steps in only for big problems. It runs next to the factory ([src/ceo](src/ceo)), in the same checkout.
@@ -176,18 +188,18 @@ It never changes picnic, never answers product questions, and never switches the
 
 **Guardrails.** At most one change attempt per `CEO_MIN_CHANGE_INTERVAL_MS` (1 h); failed attempts count. It changes nothing when the checkout has uncommitted work (a teammate's) or is on `main`. `CEO_MODE=observe` makes it report only: no edit tools, no commits, no switching off. Like the coder, its shell is limited by prefix rules, which is not a real boundary: `npx vitest run` runs code it can write. The checks and the revert are what keep a bad change out.
 
-**Restarts.** A restart request is the file `$FACTORY_WORK_DIR/restart-requested`. Under the supervisor, the factory checks it between jobs, never during one, and exits with code 75; the supervisor starts it again with the same environment (so the shell's `CLAUDE_CODE_OAUTH_TOKEN` carries over). The CEO also restarts after its own commit, to run the new code. Without the supervisor the factory only logs that a restart is pending.
+**Restarts.** A restart request is the file `$FACTORY_WORK_DIR/restart-requested`. Under the supervisor, the factory checks it between jobs, never during one, and exits with code 75; the supervisor starts it again with the same environment (so the agent token carries over). The CEO also restarts after its own commit, to run the new code. Without the supervisor the factory only logs that a restart is pending.
 
 **Running it.**
 
 ```
-tmux new-session -d -s factory 'npm run supervise'   # factory + CEO, from the shell with CLAUDE_CODE_OAUTH_TOKEN
+npm run up                                            # factory + CEO + watchdog (see "Hands-off")
 npm run supervise -- --no-ceo                         # the factory alone, still restartable
 npm run ceo                                           # the CEO alone, next to a factory started some other way
 npm run ceo:once                                      # one look now, even if nothing is new
 ```
 
-Ctrl-C (or `tmux kill-session -t factory`) stops both for good; a normal stop is never restarted. The factory's output goes to `factory.log` as before, the CEO's to `$FACTORY_WORK_DIR/ceo/ceo.log`. Each look is a line in `ceo/log.jsonl`: time, verdict, summary, observations, change, what happened to it, commit. Both dashboards have a CEO section: last look, the verdict (green healthy, amber watch, red intervene), the summary, the last change with its commit, and "restart pending".
+`npm run down` (or Ctrl-C in the `factory` session) stops both for good, and the watchdog leaves them stopped. A crash is restarted; a clean stop is not. The factory's output goes to `factory.log` as before, the CEO's to `$FACTORY_WORK_DIR/ceo/ceo.log`. Each look is a line in `ceo/log.jsonl`: time, verdict, summary, observations, change, what happened to it, commit. Both dashboards have a CEO section: last look, the verdict (green healthy, amber watch, red intervene), the summary, the last change with its commit, and "restart pending".
 
 ## Safety
 
