@@ -40,9 +40,13 @@ export function readHistory(comments: Comment[]): ReviewHistory {
     const review = c.body.match(/<!-- factory-review sha=([0-9a-f]+) round=(\d+) -->/);
     const fix = /<!-- factory-fix round=\d+ -->/.test(c.body);
     if (review) {
-      h.reviewedShas.add(review[1]!);
-      // round=0 marks a commit the factory could not review (an error); it is not a round.
-      if (review[2] !== '0') h.reviews++;
+      // round=0 marks a commit the factory could not review (an error). It is neither a
+      // round nor a review, so the commit is tried again (the runner limits that to once
+      // per factory start, so a broken PR cannot loop).
+      if (review[2] !== '0') {
+        h.reviewedShas.add(review[1]!);
+        h.reviews++;
+      }
     }
     if (fix) h.fixes++;
     if (review || fix) h.comments.push(c.body.replace(/<!--[^]*?-->/g, '').trim());

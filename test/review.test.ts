@@ -123,10 +123,10 @@ describe('review loop', () => {
     expect((await prsToReview(fresh.github)).map((p) => p.pr.number)).toEqual([20]);
   });
 
-  it('does not count an errored review as a round', () => {
+  it('retries a commit whose review errored, and does not count it as a round', () => {
     const h = readHistory([ours(`${reviewMarker('abc', 0)}\nerror`)]);
     expect(h.reviews).toBe(0);
-    expect(h.reviewedShas.has('abc')).toBe(true);
+    expect(h.reviewedShas.has('abc')).toBe(false);
   });
 });
 

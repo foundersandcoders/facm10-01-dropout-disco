@@ -78,6 +78,9 @@ export function createRunner(d: RunnerDeps) {
     }
   }
 
+  /** Commits whose review crashed since this factory started; retried after a restart, not before. */
+  const failedReviews = new Set<string>();
+
   async function review(pending: Awaited<ReturnType<typeof prsToReview>>[number], signal: AbortSignal): Promise<void> {
     const { pr } = pending;
     status.startJob({ kind: 'pr', number: pr.number, title: pr.title, url: pr.url });
@@ -91,8 +94,9 @@ export function createRunner(d: RunnerDeps) {
       status.endJob('reviewed', pr.url);
     } catch (err) {
       d.log(`PR #${pr.number} review crashed: ${errorText(err)}`);
+      failedReviews.add(pr.headRefOid);
       status.endJob(`error: ${errorText(err).slice(0, 120)}`, pr.url);
-      // Mark the commit as seen so a broken PR does not block the queue; a new push retries.
+      // Say so on the PR. The marker records the error; the commit is retried after a restart.
       await d.github
         .commentPr(pr.number, `<!-- factory-review sha=${pr.headRefOid} round=0 -->\nThe factory could not review this commit because of an error:\n\n\`\`\`\n${errorText(err).slice(0, 1500)}\n\`\`\``)
         .catch(() => {});
@@ -105,7 +109,7 @@ export function createRunner(d: RunnerDeps) {
       const answered = await d.github.collectFeedback();
       for (const a of answered) d.log(`#${a.issue.number} answered; back in the queue`);
 
-      const prs = (await prsToReview(d.github)).filter((p) => allowed(parseClosedIssue(p.pr.body)));
+      const prs = (await prsToReview(d.github)).filter((p) => allowed(parseClosedIssue(p.pr.body)) && !failedReviews.has(p.pr.headRefOid));
       const ready = (await d.github.listReady()).filter((i) => allowed(i.number));
       const waiting = (await d.github.listWaiting()).filter((i) => allowed(i.number));
       const item = (x: { number: number; title: string; url: string }) => ({ number: x.number, title: x.title, url: x.url });
