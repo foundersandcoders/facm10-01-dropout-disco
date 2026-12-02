@@ -1,0 +1,154 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { FACTORY_MARKER, type Comment, type GitHubIssues, type PullRequest } from '../connectors/github/index.js';
+import type { ChecksOutcome } from '../src/build/checks.js';
+import { buildFixerPrompt, type Fixer } from '../src/review/fixer.js';
+import { prsToReview, readHistory, reviewComment, reviewMarker, reviewPr, type ReviewDeps } from '../src/review/loop.js';
+import { buildReviewerPrompt, checkReview, type Finding, type Review } from '../src/review/reviewer.js';
+import type { Workspace } from '../src/workspace.js';
+
+const pr = (over: Partial<PullRequest> = {}): PullRequest => ({
+  number: 20,
+  title: 'Create and reopen a named personal list',
+  body: 'Summary\n\nSpec: openspec/changes/x/\nIssue: Closes #5',
+  url: 'https://pr/20',
+  author: 'foundersone',
+  headRefName: 'factory/issue-5',
+  headRefOid: 'aaaaaaa1111111',
+  baseRefName: 'main',
+  isDraft: false,
+  ...over,
+});
+
+const finding = (severity: 'major' | 'minor', problem: string): Finding => ({ severity, axis: 'standards', file: 'apps/web/src/store.ts', line: 12, problem, why: 'rule 1', fix: 'parse at the boundary' });
+const ok: ChecksOutcome = { ok: true, results: [] };
+const bad: ChecksOutcome = { ok: false, results: [{ name: 'pnpm check', ok: false, output: 'lint error' }] };
+const ours = (body: string): Comment => ({ author: 'foundersone', body: `${FACTORY_MARKER}\n${body}`, createdAt: 't' });
+
+function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullRequest; comments?: Comment[] }) {
+  const events: string[] = [];
+  const fixerPrompts: { prompt: string; sessionId?: string }[] = [];
+  const target = o.target ?? pr();
+  const github = {
+    listOpenPullRequests: async () => [target],
+    getPrComments: async () => o.comments ?? [],
+    getIssue: async (n: number) => ({ number: n, title: 'Issue', body: 'Spec: openspec/changes/x/', url: '', labels: [] }),
+    commentPr: async (n: number, body: string) => void events.push(`comment ${n}: ${body.split('\n')[1]}`),
+    markPrDraft: async (n: number) => void events.push(`draft ${n}`),
+  } as unknown as GitHubIssues;
+  const workspace: Workspace = {
+    dir: '/repo',
+    prepare: async () => {},
+    checkoutPr: async (p, writable) => void events.push(`checkout ${p.number} writable=${writable}`),
+    commitAll: async () => true,
+    hasWork: async () => true,
+    push: async (b) => void events.push(`push ${b}`),
+  };
+  const fixer: Fixer = {
+    async run({ prompt, sessionId }) {
+      fixerPrompts.push({ prompt, sessionId });
+      events.push('fixer');
+      return { report: { summary: 'Fixed.', responses: [{ finding: 1, action: 'fixed', note: 'now parsed' }] }, sessionId: 'fix-1' };
+    },
+  };
+  const checks = o.checks ?? [ok];
+  const deps: ReviewDeps = {
+    github,
+    workspace,
+    reviewer: { review: async () => o.review },
+    fixer,
+    checks: async () => checks.shift() ?? ok,
+    maxFixRounds: 3,
+    runsDir: mkdtempSync(join(tmpdir(), 'review-test-')),
+    log: () => {},
+  };
+  return { deps, events, fixerPrompts, github, target };
+}
+
+const signal = new AbortController().signal;
+
+describe('review loop', () => {
+  it('sends only major findings to a fresh fixer, then pushes', async () => {
+    const { deps, events, fixerPrompts, target } = harness({ review: { summary: 'Close.', findings: [finding('major', 'Reads storage without the schema.'), finding('minor', 'Rename x.')] } });
+    await reviewPr(target, readHistory([]), deps, signal);
+    expect(events).toEqual([
+      'checkout 20 writable=true',
+      'comment 20: **Factory review, round 1** (commit aaaaaaa)',
+      'fixer',
+      'push factory/issue-5',
+      'comment 20: **Factory fix, round 1**',
+    ]);
+    expect(fixerPrompts[0]!.sessionId).toBeUndefined();
+    expect(fixerPrompts[0]!.prompt).toContain('Reads storage without the schema.');
+    expect(fixerPrompts[0]!.prompt).not.toContain('Rename x.');
+  });
+
+  it('does not fix when there are only minor findings', async () => {
+    const { deps, events, target } = harness({ review: { summary: 'Fine.', findings: [finding('minor', 'Rename x.')] } });
+    await reviewPr(target, readHistory([]), deps, signal);
+    expect(events).not.toContain('fixer');
+  });
+
+  it("reviews people's PRs but never pushes to them", async () => {
+    const human = pr({ headRefName: 'claude/custom-domain', author: 'jrans' });
+    const { deps, events } = harness({ review: { summary: '', findings: [finding('major', 'Bug.')] }, target: human });
+    await reviewPr(human, readHistory([]), deps, signal);
+    expect(events).toEqual(['checkout 20 writable=false', 'comment 20: **Factory review, round 1** (commit aaaaaaa)']);
+  });
+
+  it('stops fixing at the cap and hands over to a person', async () => {
+    const past = [1, 2, 3].flatMap((r) => [ours(`${reviewMarker(`abc${r}`, r)}\nreview`), ours(`<!-- factory-fix round=${r} -->\nfix`)]);
+    const { deps, events, target } = harness({ review: { summary: '', findings: [finding('major', 'Still wrong.')] } });
+    await reviewPr(target, readHistory(past), deps, signal);
+    expect(events).not.toContain('fixer');
+    expect(events[1]).toContain('round 4');
+  });
+
+  it('retries the fixer once in its own session when checks fail, then drafts the PR if still red', async () => {
+    const { deps, events, fixerPrompts, target } = harness({ review: { summary: '', findings: [finding('major', 'Bug.')] }, checks: [bad, bad] });
+    await reviewPr(target, readHistory([]), deps, signal);
+    expect(fixerPrompts[1]!.sessionId).toBe('fix-1');
+    expect(fixerPrompts[1]!.prompt).toContain('lint error');
+    expect(events).toContain('draft 20');
+  });
+
+  it('only picks non-draft PRs whose head commit is unreviewed', async () => {
+    const reviewed = harness({ review: { summary: '', findings: [] }, comments: [ours(`${reviewMarker('aaaaaaa1111111', 1)}\nok`)] });
+    expect(await prsToReview(reviewed.github)).toEqual([]);
+    const draft = harness({ review: { summary: '', findings: [] }, target: pr({ isDraft: true }) });
+    expect(await prsToReview(draft.github)).toEqual([]);
+    const fresh = harness({ review: { summary: '', findings: [] } });
+    expect((await prsToReview(fresh.github)).map((p) => p.pr.number)).toEqual([20]);
+  });
+
+  it('does not count an errored review as a round', () => {
+    const h = readHistory([ours(`${reviewMarker('abc', 0)}\nerror`)]);
+    expect(h.reviews).toBe(0);
+    expect(h.reviewedShas.has('abc')).toBe(true);
+  });
+});
+
+describe('prompts and comments', () => {
+  it('reviewer follows picnic code-review skill and defines major', () => {
+    const p = buildReviewerPrompt({ pr: pr(), item: null, history: [] });
+    expect(p).toContain('.agents/skills/code-review/SKILL.md');
+    expect(p).toContain('git diff origin/main...HEAD');
+    expect(p).toContain('When in doubt, it is minor.');
+  });
+
+  it('fixer may dispute instead of changing code', () => {
+    expect(buildFixerPrompt(20, null, [finding('major', 'X.')])).toContain('"disputed"');
+  });
+
+  it('review comment folds minor findings away', () => {
+    const c = reviewComment({ review: { summary: 'S.', findings: [finding('minor', 'Rename.')] }, sha: 'abcdef123', round: 1, fixing: false, capReached: false, factoryPr: true });
+    expect(c).toContain('**No major findings.**');
+    expect(c).toContain('<details><summary>Minor (1): not acted on</summary>');
+  });
+
+  it('rejects a review with an unknown severity', () => {
+    expect(() => checkReview({ summary: '', findings: [{ ...finding('major', 'x'), severity: 'critical' }] })).toThrow();
+  });
+});

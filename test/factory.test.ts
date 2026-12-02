@@ -190,6 +190,7 @@ describe('runner', () => {
     const events: string[] = [];
     const github = {
       collectFeedback: async () => [],
+      listOpenPullRequests: async () => [],
       listReady: async () => [issue],
       claim: async (n: number) => void events.push(`claim ${n}`),
       getComments: async () => [],
@@ -204,12 +205,14 @@ describe('runner', () => {
     const workspace: Workspace = {
       dir: '/repo',
       prepare: async (b) => void events.push(`prepare ${b}`),
+      checkoutPr: async () => {},
       commitAll: async () => true,
       hasWork: async () => hasWork,
       push: async (b) => void events.push(`push ${b}`),
     };
     const { d } = deps({ coder: [coderReport] });
-    const runner = createRunner({ github, workspace, loop: d, runsDir: d.runDir, log: () => {} });
+    const review = { reviewer: { review: async () => ({ summary: '', findings: [] }) }, fixer: { run: async () => { throw new Error('unused'); } }, checks: d.checks, maxFixRounds: 3 };
+    const runner = createRunner({ github, workspace, loop: d, review, runsDir: d.runDir, log: () => {} });
     return { runner, events };
   }
 
