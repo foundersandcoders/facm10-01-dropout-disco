@@ -12,7 +12,10 @@
     "typecheck": "tsc --noEmit",
     "doctor": "tsx scripts/doctor.ts",
     "watch": "tsx scripts/watch.ts",
-    "demo": "tsx scripts/demo/dashboard.ts"
+    "demo": "tsx scripts/demo/dashboard.ts",
+    "ceo": "tsx src/ceo/main.ts",
+    "ceo:once": "tsx src/ceo/main.ts --once",
+    "supervise": "tsx scripts/supervise.ts"
   },
   "engines": {
     "node": ">=22"

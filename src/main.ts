@@ -5,6 +5,7 @@ import { runChecks } from './build/checks.js';
 import { createClaudeCoder } from './build/coder.js';
 import { hasAgentCredentials, productEnv, run } from './build/proc.js';
 import { createValidator, ensureValidatorBrowser } from './build/validator.js';
+import { pendingRestart, RESTART_EXIT_CODE, takeRestartIfIdle } from './ceo/state.js';
 import { loadConfig, loadDotEnv } from './config.js';
 import { startDashboard } from './dashboard/server.js';
 import { createFixer } from './review/fixer.js';
@@ -81,11 +82,28 @@ async function main(): Promise<void> {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 
-  const dashboard = once ? null : await startDashboard(status, { host: config.dashboardHost, port: config.dashboardPort, agentHome, contextWindow: config.contextWindow });
+  const dashboard = once ? null : await startDashboard(status, { host: config.dashboardHost, port: config.dashboardPort, agentHome, contextWindow: config.contextWindow, workDir: config.workDir });
+  // Under scripts/supervise.ts a restart request (from the CEO) is honoured between jobs.
+  const supervised = process.env['FACTORY_SUPERVISED'] === '1';
+  let restartNoted = false;
+  let exitCode = 0;
   log(`factory on ${config.repo}, sandbox ${config.sandbox}${config.onlyIssues ? `, only issues ${config.onlyIssues.join(', ')}` : ''}, ${status.isOn() ? 'ON' : 'off'}`);
   if (dashboard) log(`dashboard: ${dashboard.url}`);
 
   while (!controller.signal.aborted) {
+    if (!once) {
+      // Between ticks no job is running, so this is the safe moment to restart.
+      const restart = takeRestartIfIdle(config.workDir, { jobRunning: status.snapshot().job !== null, supervised });
+      if (restart) {
+        log(`restarting for new code${restart.commit ? ` ${restart.commit.slice(0, 7)}` : ''} (asked by ${restart.by}: ${restart.reason.slice(0, 160)})`);
+        exitCode = RESTART_EXIT_CODE;
+        break;
+      }
+      if (!supervised && !restartNoted && pendingRestart(config.workDir)) {
+        restartNoted = true;
+        log('a restart was requested, but the factory is not running under scripts/supervise.ts: restart it yourself');
+      }
+    }
     let worked: string | null = null;
     try {
       worked = await runner.tick(controller.signal, once);
@@ -105,6 +123,7 @@ async function main(): Promise<void> {
     }
   }
   await dashboard?.close();
+  if (exitCode) process.exit(exitCode);
 }
 
 main().catch((err) => {

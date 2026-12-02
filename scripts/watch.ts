@@ -2,6 +2,7 @@
 // /api/status every 2 s. Keys: o = turn on/off (asks first), q = quit.
 // `npm run watch -- --once` prints one frame and exits (also when not on a TTY).
 import { loadConfig, loadDotEnv } from '../src/config.js';
+import { ceoLines } from '../src/ceo/view.js';
 import type { StatusResponse } from '../src/dashboard/server.js';
 
 loadDotEnv();
@@ -92,7 +93,7 @@ function frame(s: StatusResponse | null, width: number, height: number): string 
     out.push('', bold(title) + (right ? '  ' + dim(right) : '') + ' ' + dim('─'.repeat(Math.max(0, width - used))));
   };
   if (!s) {
-    out.push(bold('Factory'), '', red(`The factory is not running (nothing at ${base}).`), dim("Start it: tmux new-session -d -s factory 'npm start'"));
+    out.push(bold('Factory'), '', red(`The factory is not running (nothing at ${base}).`), dim("Start it: tmux new-session -d -s factory 'npm run supervise'"));
     return out.join('\n');
   }
 
@@ -109,6 +110,10 @@ function frame(s: StatusResponse | null, width: number, height: number): string 
   if (s.onlyIssues) out.push(cyan(`Only ${s.onlyIssues.map((n) => `#${n}`).join(', ')}`) + dim(' (ONLY_ISSUES)'));
   for (const b of s.blockers) out.push(red('✗ Cannot turn on: ') + b);
   for (const w of s.warnings) out.push(yellow('! ') + w);
+
+  // ---------- the CEO ----------
+  rule('CEO', 'reviews the pipeline; steps in only for big problems');
+  for (const l of ceoLines(s.ceo, Date.now(), { green, yellow, red, dim, bold })) out.push(cut(l, width));
 
   // ---------- now ----------
   const j = s.job;
@@ -157,7 +162,7 @@ function frame(s: StatusResponse | null, width: number, height: number): string 
 
   // ---------- live feed ----------
   if (j) {
-    const fixed = 30 + Math.min(s.agents.length, 12) + Math.min(s.box.length, 6);
+    const fixed = 34 + Math.min(s.agents.length, 12) + Math.min(s.box.length, 6);
     const room = Math.max(3, height - fixed);
     rule('LIVE', j.phase === 'checks' ? 'pnpm checks' : `${LABEL[j.phase] ?? j.phase} activity`);
     const lines = j.activity.slice(-room);

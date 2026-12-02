@@ -100,6 +100,9 @@ src/
     fixer.ts         fixer prompt and report (fixed/disputed)
   status.ts          what the factory is doing now, and the on/off switch
   dashboard/         the dashboard page and its small server
+  supervisor.ts      runs the factory and the CEO, restarts them on request
+  ceo/               the CEO agent (see "The CEO")
+scripts/supervise.ts npm run supervise: factory + CEO under the supervisor
 scripts/watch.ts     the dashboard in the terminal (npm run watch)
 scripts/demo/        npm run demo: the dashboard with pretend agents
 scripts/doctor.ts    checks the box can run the factory, without calling a model
@@ -117,8 +120,8 @@ Picnic needs Node 24. The box has Node 22, so Node 24 is installed in `~/.local/
 npm ci
 cp .env.example .env      # agent credentials, CODER_SANDBOX, ONLY_ISSUES
 npm run doctor            # no model calls: Node 24, sandbox, picnic's checks, serving the build
-tmux new-session -d -s factory 'npm start 2>&1 | tee -a ~/factory-work/factory.log'
-tmux attach -t factory    # watch the log; Ctrl-b d to leave it running
+tmux new-session -d -s factory 'npm run supervise'   # factory + CEO; see "The CEO"
+tmux attach -t factory    # watch the log; Ctrl-b d to leave it running, Ctrl-c to stop both
 npm run once              # alternatively: one tick, even when switched off, then exit
 npm run issues -- ready   # what the factory would take next
 ```
@@ -152,6 +155,39 @@ The web page listens on 127.0.0.1 inside the container, which has its own networ
 Do not set `DASHBOARD_HOST=0.0.0.0` on a network you do not trust: the switch has no login.
 
 Each agent's full event stream is saved next to its prompts and reports in the job's run folder, as `transcript-<step>-round-<n>.jsonl`.
+
+## The CEO
+
+A second agent that watches the factory and steps in only for big problems. It runs next to the factory ([src/ceo](src/ceo)), in the same checkout.
+
+**What it watches.** Every 30 s it reads `/api/status`. A look is due every `CEO_INTERVAL_MS` (15 min), or 30 s after a job finishes. Before it calls a model it checks, in code, whether anything happened since its last look: a finished job, a new or updated report in `runs/`, new lines in `factory.log`, new events, the factory going up or down, a change of step. Growing transcripts do not count. Nothing new: no model call.
+A look is a headless Claude Code run in the factory checkout. It gets the status, the new runs' reports and prompts, the new `factory.log` lines, the factory's recent commits and its own last looks. It can read the transcripts in `runs/` (`--add-dir`), the factory's code, read-only git, `gh issue/pr view/list` (including what teammates say on PRs and issues), `curl` of the status, `npx tsc --noEmit` and `npx vitest run`. It answers `healthy`, `watch` or `intervene`, with a summary and observations in plain English.
+
+**The bar.** Major, step in: the factory itself is broken in a way that wastes rounds, loses information, blocks work or puts junk in a PR. The prompt lists the real cases from picnic #4 and PR #18 (an agent passing too little to the next, a fixer that could not delete files, a crash marker that blocked a PR for good, browser snapshots committed, a PR stuck with no new commit, a process fix that undid the fixer's `git rm`, a teammate's review that never reached the agents). Minor, leave it: one minor finding, a flaky check, a slow run, PR wording, anything about the product. Product quality is the reviewer's job. When unsure it says `watch` and looks once more next time, even if nothing new happened.
+
+**What it may change.** Only the factory's own code, only with `intervene`, one problem per change. Then the CEO loop, in code:
+1. reverts anything changed without `intervene`;
+2. reverts changes to files it may never touch: `.env*` (not `.env.example`), keys, `src/ceo/`, the supervisor, `package.json`, the lockfile, `tsconfig.json`, `vitest.config.ts`, `.github/`, `.claude/`, the product;
+3. holds a change that adds or removes a safety line (permission rules and `--tools`, the sandbox, env stripping and credentials, `ONLY_ISSUES`, the on/off switch): it is saved as a patch in `$FACTORY_WORK_DIR/ceo/proposals/` for a person, and reverted;
+4. runs `npx tsc --noEmit` and `npx vitest run`, and reverts on failure;
+5. commits as `CEO_GIT_AUTHOR` (problem, evidence, fix, "by the factory CEO agent"), pushes the current branch, and asks for a restart.
+
+It never changes picnic, never answers product questions, and never switches the factory on. If something is badly broken that it cannot fix (the same crash three times, say), it may switch the factory off and say why.
+
+**Guardrails.** At most one change attempt per `CEO_MIN_CHANGE_INTERVAL_MS` (1 h); failed attempts count. It changes nothing when the checkout has uncommitted work (a teammate's) or is on `main`. `CEO_MODE=observe` makes it report only: no edit tools, no commits, no switching off. Like the coder, its shell is limited by prefix rules, which is not a real boundary: `npx vitest run` runs code it can write. The checks and the revert are what keep a bad change out.
+
+**Restarts.** A restart request is the file `$FACTORY_WORK_DIR/restart-requested`. Under the supervisor, the factory checks it between jobs, never during one, and exits with code 75; the supervisor starts it again with the same environment (so the shell's `CLAUDE_CODE_OAUTH_TOKEN` carries over). The CEO also restarts after its own commit, to run the new code. Without the supervisor the factory only logs that a restart is pending.
+
+**Running it.**
+
+```
+tmux new-session -d -s factory 'npm run supervise'   # factory + CEO, from the shell with CLAUDE_CODE_OAUTH_TOKEN
+npm run supervise -- --no-ceo                         # the factory alone, still restartable
+npm run ceo                                           # the CEO alone, next to a factory started some other way
+npm run ceo:once                                      # one look now, even if nothing is new
+```
+
+Ctrl-C (or `tmux kill-session -t factory`) stops both for good; a normal stop is never restarted. The factory's output goes to `factory.log` as before, the CEO's to `$FACTORY_WORK_DIR/ceo/ceo.log`. Each look is a line in `ceo/log.jsonl`: time, verdict, summary, observations, change, what happened to it, commit. Both dashboards have a CEO section: last look, the verdict (green healthy, amber watch, red intervene), the summary, the last change with its commit, and "restart pending".
 
 ## Safety
 
