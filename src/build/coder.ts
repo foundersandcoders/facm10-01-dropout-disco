@@ -1,165 +1,214 @@
-import { existsSync, readdirSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { SandboxMode } from '../config.js';
+import { formatDiscussion, type WorkItem } from '../issue.js';
 import { runAgent } from './agent.js';
-import type { Coder } from './types.js';
 
-export const CODER_TIMEOUT_MS = 15 * 60_000;
+// ---------- What the coder hands back ----------
 
-// ---------- Prompt ----------
-
-export interface CoderPromptInput {
-  /** True when the product repo has no app yet (no package.json). */
-  scaffold: boolean;
-  /** 1-based round within the build. */
-  round: number;
-  /**
-   * What a tester saw go wrong in the previous round: `observed` strings and build
-   * errors. This is the ONLY per-build input. Scenario titles, steps and expected
-   * results must never be put here (FACTORY.md rule 9); `loop.ts` redacts them.
-   */
-  feedback: string[];
+export interface CoderQuestion {
+  question: string;
+  options: string[];
+  recommendation: string;
 }
 
-/** Builds the full coder prompt. Deliberately takes no scenario data. */
-export function buildCoderPrompt(input: CoderPromptInput): string {
-  const lines: string[] = [
-    'You are the only developer of the web app in the current directory. Nobody will review your code or answer questions, so do not ask any.',
+/**
+ * The coder's final answer. Most fields mirror picnic's pull request template
+ * (.github/pull_request_template.md), so the factory can fill it in without guessing.
+ */
+export interface CoderReport {
+  status: 'done' | 'needs_feedback';
+  /** One to three sentences: what a person can do now. */
+  summary: string;
+  product: string[];
+  decisions: string[];
+  dependencies: string[];
+  differsFromSpec: string[];
+  ownerMustDo: string[];
+  notChecked: string[];
+  /** Every open product question, asked together. Empty unless status is needs_feedback. */
+  questions: CoderQuestion[];
+}
+
+const strings = { type: 'array', items: { type: 'string' } } as const;
+
+export const CODER_REPORT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['status', 'summary', 'product', 'decisions', 'dependencies', 'differsFromSpec', 'ownerMustDo', 'notChecked', 'questions'],
+  properties: {
+    status: { type: 'string', enum: ['done', 'needs_feedback'] },
+    summary: { type: 'string' },
+    product: strings,
+    decisions: strings,
+    dependencies: strings,
+    differsFromSpec: strings,
+    ownerMustDo: strings,
+    notChecked: strings,
+    questions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['question', 'options', 'recommendation'],
+        properties: { question: { type: 'string' }, options: strings, recommendation: { type: 'string' } },
+      },
+    },
+  },
+} as const;
+
+export function checkCoderReport(value: unknown): CoderReport {
+  if (!value || typeof value !== 'object') throw new Error('coder returned no report');
+  const r = value as Record<string, unknown>;
+  const list = (k: string) => (Array.isArray(r[k]) ? (r[k] as unknown[]).map(String) : []);
+  const status = r['status'] === 'needs_feedback' ? 'needs_feedback' : 'done';
+  const questions = Array.isArray(r['questions'])
+    ? (r['questions'] as Record<string, unknown>[]).map((q) => ({
+        question: String(q['question'] ?? ''),
+        options: Array.isArray(q['options']) ? q['options'].map(String) : [],
+        recommendation: String(q['recommendation'] ?? ''),
+      }))
+    : [];
+  if (status === 'needs_feedback' && questions.length === 0) throw new Error('coder asked for feedback but gave no questions');
+  return {
+    status,
+    summary: String(r['summary'] ?? ''),
+    product: list('product'),
+    decisions: list('decisions'),
+    dependencies: list('dependencies'),
+    differsFromSpec: list('differsFromSpec'),
+    ownerMustDo: list('ownerMustDo'),
+    notChecked: list('notChecked'),
+    questions,
+  };
+}
+
+// ---------- Prompts ----------
+
+const FINISH = [
+  'When you finish, answer with the structured report:',
+  '- `status`: "done", or "needs_feedback" if you have questions for the team.',
+  '- `summary`: one to three sentences on what a person can do now.',
+  '- `product`, `decisions`, `dependencies`, `differsFromSpec`, `ownerMustDo`, `notChecked`: the matching parts of `.github/pull_request_template.md`, one entry each, empty when there is nothing.',
+  '- `questions`: every open question, each with its options and your recommendation.',
+];
+
+/** First round: everything the coder needs to know about the issue. */
+export function buildCoderPrompt(item: WorkItem): string {
+  const spec = item.specPath ?? '(the issue names no spec; look for its OpenSpec change under openspec/changes/)';
+  const lines = [
+    `You are building GitHub issue #${item.number} for Picnic, the app in this directory. A teammate reviews your work as a pull request.`,
     '',
-    'Read SPEC.md in this directory. It is the single source of truth. Make the app satisfy every requirement and every decision in it.',
+    'Read these before you change anything:',
+    '- AGENTS.md, ARCHITECTURE.md, CODING_STANDARDS.md and GLOSSARY.md.',
+    `- The OpenSpec change this issue delivers: ${spec} (proposal.md, design.md, tasks.md and every specs/*/spec.md in it).`,
     '',
-    'Target: one mobile-first single-page web app. Vite + React + TypeScript, no backend, all state in localStorage.',
+    `## The issue: ${item.title}`,
+    '',
+    item.body.trim(),
     '',
   ];
-  if (input.scaffold) {
+  if (item.discussion.length > 0) {
     lines.push(
-      'This repository has no app yet. First scaffold a Vite + React + TypeScript project in this directory (package.json with a `build` script that outputs to `dist/`, index.html, src/, tsconfig, vite config), run `npm install` so that package-lock.json exists, and add a .gitignore with `node_modules/` and `dist/`. Then implement the spec.',
+      '## Discussion on the issue, oldest first',
+      '',
+      'Answers here override your earlier guesses. If the factory asked questions earlier, the team answered them here.',
+      '',
+      formatDiscussion(item.discussion),
       '',
     );
   }
   lines.push(
-    'Rules:',
-    '- Work only inside this directory. Never read or write anything outside it.',
-    '- Do not edit SPEC.md.',
-    '- `npm run build` must succeed and write the app to `dist/` before you finish. Run it and fix every error.',
-    '- Keep package-lock.json in step with package.json (`npm ci` must work).',
-    '- The app must load without errors in the browser console.',
-    '- If the spec leaves a product question open, pick the most sensible option, build it, and append one line to ASSUMPTIONS.md in exactly this form:',
-    '  `- question | option A / option B | what I chose`',
-    '  Only append; never rewrite or remove existing lines. Do not record technical choices there, only product behaviour a user would notice.',
-    '- When you are done, reply with a two-line summary of what you changed.',
+    '## Rules',
+    '',
+    '- Build only what this issue asks for. Other issues cover the rest of the change.',
+    '- If the branch already has work from an earlier run, continue from it.',
+    '- Work only inside this directory.',
+    '- Do not edit PRODUCT.md, MISSION.md, GLOSSARY.md or the OpenSpec specs. You may tick the tasks.md boxes that this issue completes.',
+    '- Do not commit, branch or push. The factory does that.',
+    '- Before you finish, run `pnpm format`, then `pnpm check` and `pnpm test:e2e`, and fix every failure. Before the first `pnpm test:e2e`, run `pnpm --filter @picnic/web exec playwright install webkit`.',
+    '',
+    '## Questions',
+    '',
+    'The team answers questions in the GitHub issue, so you may ask them. Ask only about product behaviour that the issue, the spec and the docs leave open, and where a wrong guess would be costly to undo. Decide small and technical choices yourself, following the docs, and list them under `decisions`.',
+    'Do not stop at the first question. Build everything the questions do not block, collect every question, then finish once with status "needs_feedback" and all of them together. The factory posts them as one comment, and you continue when the team replies.',
+    '',
+    ...FINISH,
   );
-  if (input.feedback.length > 0) {
-    lines.push(
-      '',
-      `This is attempt ${input.round}. A tester used the previous version and reported these problems. Fix all of them, guided by SPEC.md:`,
-      ...input.feedback.map((f) => `- ${f.replace(/\s+/g, ' ').trim()}`),
-    );
-  }
   return lines.join('\n') + '\n';
 }
 
-// ---------- Real coder ----------
+/** Later rounds continue the same session, so they only carry what went wrong. */
+export function buildFixPrompt(round: number, failures: string[]): string {
+  return [
+    `Round ${round}. The factory ran the checks and a tester on your work, and found these problems:`,
+    '',
+    ...failures.map((f) => `- ${f.replace(/\s+/g, ' ').trim()}`),
+    '',
+    'Fix all of them. The same rules apply. Run `pnpm format`, `pnpm check` and `pnpm test:e2e` again before you finish.',
+    '',
+    ...FINISH,
+  ].join('\n') + '\n';
+}
 
-export type SandboxMode = 'required' | 'off';
+// ---------- Running it ----------
 
-export interface ClaudeCoderOptions {
-  /** Directories the coder must never read: the factory root, scenarios, preview, data. */
-  denyDirs: string[];
-  /**
-   * `required` (default): Bash runs in the OS sandbox and the CLI refuses to start
-   * without one (Linux needs bubblewrap and socat). `off`: no OS sandbox; Bash is cut
-   * down to npm/npx/node/git prefixes instead, which is NOT a real boundary because
-   * an npm script can run anything.
-   */
-  sandbox?: SandboxMode;
-  /** Hosts Bash may reach when sandboxed. */
-  allowedDomains?: string[];
+export interface CoderOptions {
+  sandbox: SandboxMode;
+  env: Record<string, string>;
+  timeoutMs: number;
   model?: string;
-  timeoutMs?: number;
   bin?: string;
 }
 
+/** Hosts the coder's commands may reach when sandboxed: package registry and Playwright's browser downloads. */
+export const CODER_DOMAINS = ['registry.npmjs.org', 'cdn.playwright.dev', 'playwright.download.prss.microsoft.com', 'playwright.azureedge.net'];
+
+/**
+ * Prefix rules for Bash when there is no OS sandbox. NOT a real boundary: `pnpm check`
+ * runs scripts from package.json, which the coder can edit.
+ */
 const UNSANDBOXED_BASH = [
-  'Bash(npm install)',
-  'Bash(npm install *)',
-  'Bash(npm ci)',
-  'Bash(npm run *)',
-  'Bash(npm create *)',
-  'Bash(npx tsc *)',
-  'Bash(npx vite *)',
+  'Bash(pnpm install)',
+  'Bash(pnpm install *)',
+  'Bash(pnpm add *)',
+  'Bash(pnpm remove *)',
+  'Bash(pnpm check)',
+  'Bash(pnpm format)',
+  'Bash(pnpm test:e2e)',
+  'Bash(pnpm --filter *)',
+  'Bash(pnpm exec openspec *)',
+  'Bash(pnpm exec tsc *)',
+  'Bash(pnpm exec vitest *)',
   'Bash(git status *)',
   'Bash(git diff *)',
   'Bash(git log *)',
+  'Bash(ls *)',
   'Bash(mkdir *)',
 ];
 
-function isInside(child: string, parent: string): boolean {
-  const rel = relative(parent, child);
-  return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel));
+/** Places on this box the coder's commands must never read: the factory and the shared logins. */
+export function secretDirs(realHome = homedir()): string[] {
+  return ['/workspace', ...['.config', '.claude', '.ssh', '.git-credentials', '.gitconfig', '.npmrc'].map((p) => join(realHome, p))];
 }
 
-/**
- * Permission deny rules for the built-in file tools. A deny rule cannot have an
- * exception, so when the product lives inside a denied directory (the default layout
- * is `<factory>/product`) that directory is expanded into its other children.
- * Rule paths use the `//abs` form the permission syntax requires.
- */
-export function denyRules(productDir: string, denyDirs: string[]): string[] {
-  const product = resolve(productDir);
-  const targets = new Set<string>();
-  const add = (dir: string) => {
-    const d = resolve(dir);
-    if (isInside(d, product)) return; // never deny the product itself
-    if (!isInside(product, d)) {
-      targets.add(d);
-      return;
-    }
-    if (!existsSync(d)) return;
-    for (const entry of readdirSync(d)) add(join(d, entry));
-  };
-  for (const d of denyDirs) add(d);
-  const rules: string[] = [];
-  for (const t of [...targets].sort()) {
-    for (const tool of ['Read', 'Edit']) {
-      rules.push(`${tool}(/${t})`, `${tool}(/${t}/**)`);
-    }
-  }
-  return rules;
-}
-
-/** The `--settings` JSON for a coder run. Exported for tests and for the report. */
-export function coderSettings(productDir: string, o: ClaudeCoderOptions): Record<string, unknown> {
-  const product = resolve(productDir);
-  const sandboxed = (o.sandbox ?? 'required') === 'required';
-  const settings: Record<string, unknown> = {
-    permissions: {
-      deny: denyRules(product, o.denyDirs),
-      blockReadsOutsideWorkingDirectories: true,
-      blockWritesOutsideWorkingDirectories: true,
-    },
-  };
-  if (sandboxed) {
+export function coderSettings(o: Pick<CoderOptions, 'sandbox'>, realHome = homedir()): Record<string, unknown> {
+  const settings: Record<string, unknown> = {};
+  if (o.sandbox === 'required') {
     settings['sandbox'] = {
       enabled: true,
       failIfUnavailable: true,
       allowUnsandboxedCommands: false,
       autoAllowBashIfSandboxed: true,
-      filesystem: {
-        denyRead: o.denyDirs.map((d) => resolve(d)),
-        // Re-opens the product when it sits inside a denied directory.
-        allowRead: [product],
-        denyWrite: o.denyDirs.map((d) => resolve(d)).filter((d) => !isInside(product, d)),
-      },
-      network: { allowedDomains: o.allowedDomains ?? ['registry.npmjs.org'] },
+      filesystem: { denyRead: secretDirs(realHome).map((d) => resolve(d)) },
+      network: { allowedDomains: CODER_DOMAINS },
     };
   }
   return settings;
 }
 
-/** Full argument list for a coder run (after the base print-mode flags). */
-export function coderArgs(productDir: string, o: ClaudeCoderOptions): string[] {
-  const sandboxed = (o.sandbox ?? 'required') === 'required';
-  const allowed = ['Read', 'Edit', 'Write', 'Glob', 'Grep', ...(sandboxed ? ['Bash'] : UNSANDBOXED_BASH)];
+export function coderArgs(o: Pick<CoderOptions, 'sandbox' | 'model'>): string[] {
+  const allowed = ['Read', 'Edit', 'Write', 'Glob', 'Grep', ...(o.sandbox === 'required' ? ['Bash'] : UNSANDBOXED_BASH)];
   const args = [
     '--tools',
     'Bash,Read,Edit,Write,Glob,Grep',
@@ -167,33 +216,42 @@ export function coderArgs(productDir: string, o: ClaudeCoderOptions): string[] {
     allowed.join(','),
     '--strict-mcp-config',
     '--settings',
-    JSON.stringify(coderSettings(productDir, o)),
+    JSON.stringify(coderSettings(o)),
+    '--json-schema',
+    JSON.stringify(CODER_REPORT_SCHEMA),
   ];
   if (o.model) args.push('--model', o.model);
   return args;
 }
 
-/**
- * The real coder: Claude Code CLI, headless, cwd = the product repo, factory env vars
- * stripped (see `childEnv`), 15 minute hard timeout that kills the process group.
- */
-export function createClaudeCoder(o: ClaudeCoderOptions): Coder {
-  return {
-    async run({ prompt, productDir, signal }) {
-      const r = await runAgent({
-        cwd: productDir,
-        prompt,
-        args: coderArgs(productDir, o),
-        timeoutMs: o.timeoutMs ?? CODER_TIMEOUT_MS,
-        signal,
-        bin: o.bin,
-      });
-      return { summary: r.text };
-    },
-  };
+export interface CoderRun {
+  prompt: string;
+  repoDir: string;
+  /** Continue this session (later rounds). */
+  sessionId?: string;
+  signal: AbortSignal;
 }
 
-/** Default deny list: the factory root plus the runtime folders, wherever they are. */
-export function defaultDenyDirs(factoryRoot: string, scenariosDir: string, previewDir: string): string[] {
-  return [...new Set([resolve(factoryRoot), resolve(scenariosDir), dirname(resolve(previewDir))])];
+export interface Coder {
+  run(input: CoderRun): Promise<{ report: CoderReport; sessionId: string | null }>;
+}
+
+/** The real coder: Claude Code CLI, headless, cwd = the product clone. */
+export function createClaudeCoder(o: CoderOptions): Coder {
+  return {
+    async run({ prompt, repoDir, sessionId, signal }) {
+      const r = await runAgent({
+        cwd: repoDir,
+        prompt,
+        args: coderArgs(o),
+        env: o.env,
+        timeoutMs: o.timeoutMs,
+        signal,
+        persistSession: true,
+        resume: sessionId,
+        bin: o.bin,
+      });
+      return { report: checkCoderReport(r.structured), sessionId: r.sessionId ?? sessionId ?? null };
+    },
+  };
 }

@@ -38,6 +38,35 @@ export function agentAuthEnv(env: Record<string, string | undefined> = process.e
   return {};
 }
 
+export interface ProductEnvOptions {
+  /** Directory with the product's `node`, put first on PATH. */
+  nodeBin: string;
+  /**
+   * HOME for anything that runs product code (the agents, pnpm, Playwright). A separate
+   * home keeps caches and agent sessions apart from the factory's, and keeps the
+   * factory's `gh` login out of the default places tools look. It is not a security
+   * boundary: an unsandboxed process can still read absolute paths.
+   */
+  home: string;
+}
+
+/** `childEnv` plus the product toolchain, a separate HOME and `CI=1`. */
+export function productEnv(o: ProductEnvOptions, extra: Record<string, string> = {}): Record<string, string> {
+  const base = childEnv();
+  return {
+    ...base,
+    PATH: `${o.nodeBin}:${base['PATH'] ?? '/usr/local/bin:/usr/bin:/bin'}`,
+    HOME: o.home,
+    XDG_CONFIG_HOME: `${o.home}/.config`,
+    XDG_CACHE_HOME: `${o.home}/.cache`,
+    XDG_DATA_HOME: `${o.home}/.local/share`,
+    // Picnic's Playwright config reuses a server already on its port unless CI is set.
+    // On a shared box that server could be someone else's app.
+    CI: '1',
+    ...extra,
+  };
+}
+
 export interface RunOptions {
   cwd: string;
   env: Record<string, string>;

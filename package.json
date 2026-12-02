@@ -3,23 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Chat-driven software factory (see FACTORY.md)",
+  "description": "Software factory: builds things-we-share/picnic from its GitHub issues (see FACTORY.md)",
   "scripts": {
     "start": "tsx src/main.ts",
+    "once": "tsx src/main.ts --once",
+    "issues": "tsx connectors/github/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "demo": "tsx scripts/demo.ts"
+    "doctor": "tsx scripts/doctor.ts"
   },
   "engines": {
     "node": ">=22"
   },
-  "dependencies": {
-    "@anthropic-ai/sdk": "^1.8.0",
-    "better-sqlite3": "^13.0.3",
-    "grammy": "^1.46.0"
-  },
+  "dependencies": {},
   "devDependencies": {
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
