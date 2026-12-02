@@ -27,6 +27,8 @@ export const fixMarker = (round: number, blocked = false) => `<!-- factory-fix r
 
 export interface ReviewHistory {
   reviewedShas: Set<string>;
+  /** When the factory last posted a review, or null. People's feedback after this asks for a new review. */
+  lastReviewAt: string | null;
   reviews: number;
   fixes: number;
   /** A fixer was blocked: fixing again would fail the same way, so a person takes over. */
@@ -36,7 +38,7 @@ export interface ReviewHistory {
 }
 
 export function readHistory(comments: Comment[]): ReviewHistory {
-  const h: ReviewHistory = { reviewedShas: new Set(), reviews: 0, fixes: 0, blocked: false, comments: [] };
+  const h: ReviewHistory = { reviewedShas: new Set(), lastReviewAt: null, reviews: 0, fixes: 0, blocked: false, comments: [] };
   for (const c of comments) {
     if (!c.body.startsWith(FACTORY_MARKER)) continue;
     const review = c.body.match(/<!-- factory-review sha=([0-9a-f]+) round=(\d+) -->/);
@@ -49,6 +51,7 @@ export function readHistory(comments: Comment[]): ReviewHistory {
       if (review[2] !== '0') {
         h.reviewedShas.add(review[1]!);
         h.reviews++;
+        h.lastReviewAt = c.createdAt;
       }
     }
     if (fix) h.fixes++;
@@ -128,8 +131,11 @@ export async function prsToReview(github: GitHubIssues): Promise<{ pr: PullReque
   for (const pr of await github.listOpenPullRequests()) {
     if (pr.isDraft) continue;
     const history = readHistory(await github.getPrComments(pr.number));
-    // A person can ask for another look with the factory:review label, even with no new commit.
-    if (!history.reviewedShas.has(pr.headRefOid) || pr.labels.includes(LABELS.reviewAgain.name)) out.push({ pr, history });
+    const feedback = await github.getPrFeedback(pr.number);
+    // Review again on a new commit, on the factory:review label, or when a person has said
+    // something since the factory's last review: people's feedback drives the loop too.
+    const newFeedback = history.lastReviewAt !== null && feedback.some((f) => f.createdAt > history.lastReviewAt!);
+    if (!history.reviewedShas.has(pr.headRefOid) || pr.labels.includes(LABELS.reviewAgain.name) || newFeedback) out.push({ pr, history });
   }
   return out;
 }
@@ -162,7 +168,8 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
 
   d.log(`PR #${pr.number} review round ${round}`);
   phase('reviewer', round);
-  const review = await d.reviewer.review({ pr, item, history: history.comments }, d.workspace.dir, signal);
+  const feedback = await d.github.getPrFeedback(pr.number);
+  const review = await d.reviewer.review({ pr, item, history: history.comments, feedback }, d.workspace.dir, signal);
   save('review.json', review);
   const majors = review.findings.filter((f) => f.severity === 'major');
   const capReached = history.fixes >= d.maxFixRounds && !requested;
@@ -174,7 +181,7 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
   // Fresh fixer; one retry in the same session if the checks fail.
   const fixRound = history.fixes + 1;
   phase('fixer', fixRound);
-  let fix = await d.fixer.run({ prompt: buildFixerPrompt(pr.number, item, majors), repoDir: d.workspace.dir, findings: majors.length, signal });
+  let fix = await d.fixer.run({ prompt: buildFixerPrompt(pr.number, item, majors, feedback), repoDir: d.workspace.dir, findings: majors.length, signal });
   phase('checks', fixRound);
   let checks = await d.checks(d.workspace.dir, signal);
   if (!checks.ok) {

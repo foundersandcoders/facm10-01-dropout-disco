@@ -1,4 +1,4 @@
-import type { PullRequest } from '../../connectors/github/index.js';
+import type { Feedback, PullRequest } from '../../connectors/github/index.js';
 import { runAgent, type WatchFactory } from '../build/agent.js';
 import type { WorkItem } from '../issue.js';
 
@@ -87,6 +87,19 @@ export interface ReviewInput {
   item: WorkItem | null;
   /** The factory's earlier review and fix comments on this PR, oldest first. */
   history: string[];
+  /** What people said on the PR: reviews, line comments, comments. */
+  feedback: Feedback[];
+}
+
+/** People's feedback as plain text for a prompt. */
+export function formatFeedback(feedback: Feedback[]): string {
+  return feedback
+    .map((f) => {
+      const where = f.kind === 'line' ? ` on ${f.path}${f.line ? `:${f.line}` : ''}` : '';
+      const what = f.kind === 'review' ? `review (${f.state})` : f.kind === 'line' ? 'line comment' : 'comment';
+      return `--- ${f.author}, ${what}${where}, ${f.createdAt}\n${f.body.trim()}`;
+    })
+    .join('\n\n');
 }
 
 export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): string {
@@ -109,6 +122,16 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
     );
   } else {
     lines.push('Spec axis: the PR names no issue. Judge it against its description above and any OpenSpec change it touches.', '');
+  }
+  if (i.feedback.length > 0) {
+    lines.push(
+      '## What teammates said on this PR',
+      '',
+      'Read all of it. Each request from a teammate that the code at HEAD does not yet meet is a MAJOR finding (axis "spec"), even if you would not have asked for it yourself. Name the teammate in `why`. If a request conflicts with the docs or the spec, still report it as major and say so in `why`; a person decides.',
+      '',
+      formatFeedback(i.feedback),
+      '',
+    );
   }
   if (i.history.length > 0) {
     lines.push(

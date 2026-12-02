@@ -46,6 +46,18 @@ export const runGh: GhRunner = async (args) => {
   return stdout;
 };
 
+/** One thing a person said on a PR. */
+export interface Feedback {
+  kind: 'review' | 'line' | 'comment';
+  author: string;
+  createdAt: string;
+  body: string;
+  /** Review state (APPROVED, CHANGES_REQUESTED, COMMENTED) for reviews; file and line for line comments. */
+  state?: string;
+  path?: string;
+  line?: number | null;
+}
+
 export interface PullRequest {
   number: number;
   title: string;
@@ -81,6 +93,8 @@ export interface GitHubIssues {
   /** Open pull requests, lowest number first. */
   listOpenPullRequests(): Promise<PullRequest[]>;
   getPrComments(pr: number): Promise<Comment[]>;
+  /** What people (not the factory) said on a PR: reviews, line comments and comments, oldest first. */
+  getPrFeedback(pr: number): Promise<Feedback[]>;
   commentPr(pr: number, body: string): Promise<void>;
   markPrDraft(pr: number): Promise<void>;
   /** Takes the factory:review label off, once the requested review has started. */
@@ -220,6 +234,26 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
       const out = await gh(['pr', 'view', String(pr), '-R', repo, '--json', 'comments']);
       const raw = JSON.parse(out) as { comments: { author: { login: string } | null; body: string; createdAt: string }[] };
       return raw.comments.map((c) => ({ author: c.author?.login ?? 'ghost', body: c.body, createdAt: c.createdAt }));
+    },
+
+    async getPrFeedback(pr) {
+      const view = JSON.parse(await gh(['pr', 'view', String(pr), '-R', repo, '--json', 'comments,reviews'])) as {
+        comments: { author: { login: string } | null; body: string; createdAt: string }[];
+        reviews: { author: { login: string } | null; body: string; state: string; submittedAt: string }[];
+      };
+      const lines = JSON.parse(await gh(['api', `repos/${repo}/pulls/${pr}/comments`, '--paginate'])) as {
+        user: { login: string } | null;
+        body: string;
+        path: string;
+        line: number | null;
+        created_at: string;
+      }[];
+      const out: Feedback[] = [
+        ...view.comments.filter((c) => !c.body.startsWith(FACTORY_MARKER)).map((c) => ({ kind: 'comment' as const, author: c.author?.login ?? 'ghost', createdAt: c.createdAt, body: c.body })),
+        ...view.reviews.filter((r) => r.body.trim() || r.state !== 'COMMENTED').map((r) => ({ kind: 'review' as const, author: r.author?.login ?? 'ghost', createdAt: r.submittedAt, body: r.body, state: r.state })),
+        ...lines.filter((l) => !l.body.startsWith(FACTORY_MARKER)).map((l) => ({ kind: 'line' as const, author: l.user?.login ?? 'ghost', createdAt: l.created_at, body: l.body, path: l.path, line: l.line })),
+      ];
+      return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     },
 
     async commentPr(pr, body) {

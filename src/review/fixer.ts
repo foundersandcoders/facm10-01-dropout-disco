@@ -2,7 +2,8 @@ import type { SandboxMode } from '../config.js';
 import { runAgent, type WatchFactory } from '../build/agent.js';
 import { writerArgs } from '../build/coder.js';
 import type { WorkItem } from '../issue.js';
-import type { Finding } from './reviewer.js';
+import { formatFeedback, type Finding } from './reviewer.js';
+import type { Feedback } from '../../connectors/github/index.js';
 
 /**
  * The fixer starts with a fresh context for each review round and gets only the major
@@ -59,7 +60,7 @@ export function formatFinding(f: Finding, n: number): string {
   return `${n}. \`${where}\`: ${f.problem} Why: ${f.why} Suggested fix: ${f.fix}`;
 }
 
-export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors: Finding[]): string {
+export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors: Finding[], feedback: Feedback[] = []): string {
   return [
     `You are fixing pull request #${prNumber} on Picnic. Its branch is checked out in this directory.`,
     item ? `It delivers issue #${item.number}, "${item.title}", and the OpenSpec change ${item.specPath ?? 'that the issue links to'}.` : '',
@@ -70,6 +71,9 @@ export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors
     '',
     ...majors.map((f, i) => formatFinding(f, i + 1)),
     '',
+    ...(feedback.length > 0
+      ? ['Some findings come from teammates. Here is what they wrote, in their own words; follow it closely:', '', formatFeedback(feedback), '']
+      : []),
     'Rules:',
     '- Fix exactly these problems. Do not refactor, restyle or add anything else.',
     '- If a finding is wrong, do not change the code for it. Mark it "disputed" and say why, citing the docs or the spec.',

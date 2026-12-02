@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FACTORY_MARKER, type Comment, type GitHubIssues, type PullRequest } from '../connectors/github/index.js';
+import { FACTORY_MARKER, type Comment, type Feedback, type GitHubIssues, type PullRequest } from '../connectors/github/index.js';
 import type { ChecksOutcome } from '../src/build/checks.js';
 import { buildFixerPrompt, type Fixer } from '../src/review/fixer.js';
 import { fixMarker, prsToReview, readHistory, reviewComment, reviewMarker, reviewPr, type ReviewDeps } from '../src/review/loop.js';
@@ -28,13 +28,14 @@ const ok: ChecksOutcome = { ok: true, results: [] };
 const bad: ChecksOutcome = { ok: false, results: [{ name: 'pnpm check', ok: false, output: 'lint error' }] };
 const ours = (body: string): Comment => ({ author: 'foundersone', body: `${FACTORY_MARKER}\n${body}`, createdAt: 't' });
 
-function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullRequest; comments?: Comment[] }) {
+function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullRequest; comments?: Comment[]; feedback?: Feedback[] }) {
   const events: string[] = [];
   const fixerPrompts: { prompt: string; sessionId?: string }[] = [];
   const target = o.target ?? pr();
   const github = {
     listOpenPullRequests: async () => [target],
     getPrComments: async () => o.comments ?? [],
+    getPrFeedback: async () => o.feedback ?? [],
     getIssue: async (n: number) => ({ number: n, title: 'Issue', body: 'Spec: openspec/changes/x/', url: '', labels: [] }),
     commentPr: async (n: number, body: string) => void events.push(`comment ${n}: ${body.split('\n')[1]}`),
     markPrDraft: async (n: number) => void events.push(`draft ${n}`),
@@ -149,6 +150,26 @@ describe('review loop', () => {
   });
 });
 
+describe("teammates' feedback", () => {
+  const jack: Feedback = { kind: 'review', author: 'jrans', state: 'COMMENTED', createdAt: '2026-12-02T17:02:50Z', body: 'Please use the shadcn Popover for the app menu.' };
+
+  it('queues a review when a person said something after the last factory review', async () => {
+    const reviewed = ours(`${reviewMarker('aaaaaaa1111111', 1)}\nok`);
+    const h = harness({ review: { summary: '', findings: [] }, comments: [{ ...reviewed, createdAt: '2026-12-02T17:00:00Z' }], feedback: [jack] });
+    expect((await prsToReview(h.github)).map((p) => p.pr.number)).toEqual([20]);
+    const quiet = harness({ review: { summary: '', findings: [] }, comments: [{ ...reviewed, createdAt: '2026-12-02T17:05:00Z' }], feedback: [jack] });
+    expect(await prsToReview(quiet.github)).toEqual([]);
+  });
+
+  it('gives the reviewer and the fixer the teammate words, and makes unmet requests major', async () => {
+    const p = buildReviewerPrompt({ pr: pr(), item: null, history: [], feedback: [jack] });
+    expect(p).toContain('jrans, review (COMMENTED)');
+    expect(p).toContain('Please use the shadcn Popover for the app menu.');
+    expect(p).toContain('is a MAJOR finding');
+    expect(buildFixerPrompt(20, null, [finding('major', 'Menu is not a Popover.')], [jack])).toContain('Please use the shadcn Popover');
+  });
+});
+
 describe('blocked fixer', () => {
   it('stops fixing once a fixer was blocked, and says why', async () => {
     const { deps, events, target } = harness({ review: { summary: '', findings: [finding('major', 'Delete the debug file.')] } });
@@ -164,13 +185,13 @@ describe('blocked fixer', () => {
   });
 
   it('shows the reviewer the PR description', () => {
-    expect(buildReviewerPrompt({ pr: pr({ body: 'Checked: local build shows abc1234' }), item: null, history: [] })).toContain('Checked: local build shows abc1234');
+    expect(buildReviewerPrompt({ pr: pr({ body: 'Checked: local build shows abc1234' }), item: null, history: [], feedback: [] })).toContain('Checked: local build shows abc1234');
   });
 });
 
 describe('prompts and comments', () => {
   it('reviewer follows picnic code-review skill and defines major', () => {
-    const p = buildReviewerPrompt({ pr: pr(), item: null, history: [] });
+    const p = buildReviewerPrompt({ pr: pr(), item: null, history: [], feedback: [] });
     expect(p).toContain('.agents/skills/code-review/SKILL.md');
     expect(p).toContain('git diff origin/main...HEAD');
     expect(p).toContain('When in doubt, it is minor.');

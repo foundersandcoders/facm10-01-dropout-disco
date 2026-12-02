@@ -215,6 +215,7 @@ describe('runner', () => {
     const github = {
       collectFeedback: async () => [],
       listOpenPullRequests: async () => [],
+      getPrFeedback: async () => [],
       listWaiting: async () => [],
       listReady: async () => [issue],
       claim: async (n: number) => void events.push(`claim ${n}`),
