@@ -208,6 +208,11 @@ export function coderSettings(o: Pick<CoderOptions, 'sandbox'>, realHome = homed
 }
 
 export function coderArgs(o: Pick<CoderOptions, 'sandbox' | 'model'>): string[] {
+  return writerArgs(o, CODER_REPORT_SCHEMA);
+}
+
+/** Tools for an agent that edits the product (coder, fixer), answering with `schema`. */
+export function writerArgs(o: Pick<CoderOptions, 'sandbox' | 'model'>, schema: object): string[] {
   const allowed = ['Read', 'Edit', 'Write', 'Glob', 'Grep', ...(o.sandbox === 'required' ? ['Bash'] : UNSANDBOXED_BASH)];
   const args = [
     '--tools',
@@ -218,7 +223,7 @@ export function coderArgs(o: Pick<CoderOptions, 'sandbox' | 'model'>): string[] 
     '--settings',
     JSON.stringify(coderSettings(o)),
     '--json-schema',
-    JSON.stringify(CODER_REPORT_SCHEMA),
+    JSON.stringify(schema),
   ];
   if (o.model) args.push('--model', o.model);
   return args;

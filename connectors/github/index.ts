@@ -45,6 +45,19 @@ export const runGh: GhRunner = async (args) => {
   return stdout;
 };
 
+export interface PullRequest {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  author: string;
+  headRefName: string;
+  /** Commit at the head of the PR. A new one means a new review. */
+  headRefOid: string;
+  baseRefName: string;
+  isDraft: boolean;
+}
+
 export interface GitHubIssues {
   ensureLabels(): Promise<void>;
   createIssue(input: { title: string; body: string; labels?: string[] }): Promise<Issue>;
@@ -56,10 +69,16 @@ export interface GitHubIssues {
   collectFeedback(): Promise<{ issue: Issue; replies: Comment[] }[]>;
   comment(issue: number, body: string): Promise<void>;
   getComments(issue: number): Promise<Comment[]>;
+  getIssue(issue: number): Promise<Issue>;
   /** Removes the factory's working labels, so the issue waits for a human to re-label it. */
   release(issue: number): Promise<void>;
   /** Opens a pull request for `branch`, or updates the one already open. `draft` is kept in sync both ways. */
   upsertPullRequest(input: { branch: string; title: string; body: string; draft: boolean }): Promise<string>;
+  /** Open pull requests, lowest number first. */
+  listOpenPullRequests(): Promise<PullRequest[]>;
+  getPrComments(pr: number): Promise<Comment[]>;
+  commentPr(pr: number, body: string): Promise<void>;
+  markPrDraft(pr: number): Promise<void>;
 }
 
 /** Marker the factory puts in its own comments, so it can tell them from human ones even when posting as a shared account. */
@@ -155,6 +174,10 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
     comment,
     getComments,
 
+    async getIssue(issue) {
+      return toIssue(JSON.parse(await gh(['issue', 'view', String(issue), '-R', repo, '--json', ISSUE_FIELDS])) as RawIssue);
+    },
+
     async release(issue) {
       await gh(['issue', 'edit', String(issue), '-R', repo, '--remove-label', LABELS.inProgress.name, '--remove-label', LABELS.needsFeedback.name]);
     },
@@ -174,6 +197,26 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
       if (pr.isDraft && !draft) await gh(['pr', 'ready', String(pr.number), '-R', repo]);
       if (!pr.isDraft && draft) await gh(['pr', 'ready', String(pr.number), '-R', repo, '--undo']);
       return pr.url;
+    },
+
+    async listOpenPullRequests() {
+      const out = await gh(['pr', 'list', '-R', repo, '--state', 'open', '--limit', '100', '--json', 'number,title,body,url,author,headRefName,headRefOid,baseRefName,isDraft']);
+      const raw = JSON.parse(out) as (Omit<PullRequest, 'author'> & { author: { login: string } | null })[];
+      return raw.map((p) => ({ ...p, body: p.body ?? '', author: p.author?.login ?? 'ghost' })).sort((a, b) => a.number - b.number);
+    },
+
+    async getPrComments(pr) {
+      const out = await gh(['pr', 'view', String(pr), '-R', repo, '--json', 'comments']);
+      const raw = JSON.parse(out) as { comments: { author: { login: string } | null; body: string; createdAt: string }[] };
+      return raw.comments.map((c) => ({ author: c.author?.login ?? 'ghost', body: c.body, createdAt: c.createdAt }));
+    },
+
+    async commentPr(pr, body) {
+      await gh(['pr', 'comment', String(pr), '-R', repo, '--body', `${FACTORY_MARKER}\n${body}`]);
+    },
+
+    async markPrDraft(pr) {
+      await gh(['pr', 'ready', String(pr), '-R', repo, '--undo']);
     },
   };
 }

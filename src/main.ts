@@ -6,6 +6,8 @@ import { createClaudeCoder } from './build/coder.js';
 import { productEnv, run } from './build/proc.js';
 import { createValidator } from './build/validator.js';
 import { loadConfig, loadDotEnv } from './config.js';
+import { createFixer } from './review/fixer.js';
+import { createReviewer } from './review/reviewer.js';
 import { createRunner } from './runner.js';
 import { createWorkspace } from './workspace.js';
 
@@ -28,6 +30,7 @@ async function main(): Promise<void> {
 
   const github = createGitHubIssues({ repo: config.repo });
   await github.ensureLabels();
+  const checks = (dir: string, signal: AbortSignal) => runChecks(dir, signal, { env, timeoutMs: config.checksTimeoutMs });
   const runner = createRunner({
     github,
     workspace: createWorkspace({ repo: config.repo, dir: join(config.workDir, config.repo.split('/')[1]!) }),
@@ -36,9 +39,15 @@ async function main(): Promise<void> {
     loop: {
       maxRounds: config.maxRounds,
       coder: createClaudeCoder({ sandbox: config.sandbox, env, timeoutMs: config.coderTimeoutMs, model: config.coderModel || undefined }),
-      checks: (dir, signal) => runChecks(dir, signal, { env, timeoutMs: config.checksTimeoutMs }),
+      checks,
       validator: createValidator({ env, timeoutMs: config.validatorTimeoutMs, model: config.validatorModel || undefined }),
       log,
+    },
+    review: {
+      maxFixRounds: config.maxFixRounds,
+      checks,
+      reviewer: createReviewer({ env, timeoutMs: config.reviewerTimeoutMs, model: config.reviewerModel || undefined }),
+      fixer: createFixer({ sandbox: config.sandbox, env, timeoutMs: config.fixerTimeoutMs, model: config.fixerModel || undefined }),
     },
   });
 
@@ -52,7 +61,7 @@ async function main(): Promise<void> {
 
   log(`factory on ${config.repo}, work dir ${config.workDir}, sandbox ${config.sandbox}`);
   while (!controller.signal.aborted) {
-    let worked: number | null = null;
+    let worked: string | null = null;
     try {
       worked = await runner.tick(controller.signal);
     } catch (err) {

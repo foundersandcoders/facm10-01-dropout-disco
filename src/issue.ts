@@ -19,6 +19,12 @@ export function parseSpecPath(body: string): string | null {
   return m?.[1] ?? null;
 }
 
+/** The issue a PR closes, from picnic's template line `Issue: Closes #12` or any `Closes/Fixes/Resolves #12`. */
+export function parseClosedIssue(body: string): number | null {
+  const m = body.match(/\b(?:closes|fixes|resolves)\s+#(\d+)/i);
+  return m ? Number(m[1]) : null;
+}
+
 export function parseCriteria(body: string): string[] {
   const lines = body.split(/\r?\n/);
   const start = lines.findIndex((l) => /^#{1,6}\s+acceptance criteria\s*$/i.test(l.trim()));

@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import type { GitHubIssues, Issue } from '../connectors/github/index.js';
 import { runIssueLoop, type LoopDeps, type Logger } from './build/loop.js';
 import { toWorkItem } from './issue.js';
+import { prsToReview, reviewPr, type ReviewDeps } from './review/loop.js';
 import { doneComment, prBody, prTitle, questionsComment } from './report.js';
 import { branchFor, type Workspace } from './workspace.js';
 
@@ -9,6 +10,7 @@ export interface RunnerDeps {
   github: GitHubIssues;
   workspace: Workspace;
   loop: Omit<LoopDeps, 'runDir'>;
+  review: Pick<ReviewDeps, 'reviewer' | 'fixer' | 'checks' | 'maxFixRounds'>;
   /** Run logs go to `<runsDir>/issue-<n>-<time>/`. */
   runsDir: string;
   log: Logger;
@@ -17,9 +19,12 @@ export interface RunnerDeps {
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
- * One issue at a time. Each tick: hand answered questions back to the queue, then take
- * the lowest-numbered ready issue with no open blockers. An issue that pauses for
- * feedback leaves the queue, so the next tick starts the next issue.
+ * One job at a time. Each tick:
+ *  1. hand answered questions back to the issue queue;
+ *  2. review one open PR with an unreviewed head commit (and fix it, if it is the
+ *     factory's and has major findings), because finishing work beats starting more;
+ *  3. otherwise take the lowest-numbered ready issue with no open blockers.
+ * An issue that pauses for feedback leaves the queue, so the next tick moves on.
  */
 export function createRunner(d: RunnerDeps) {
   async function work(issue: Issue, signal: AbortSignal): Promise<void> {
@@ -57,14 +62,27 @@ export function createRunner(d: RunnerDeps) {
   }
 
   return {
-    /** One pass. Returns the issue number it worked on, or null if there was nothing to do. */
-    async tick(signal: AbortSignal): Promise<number | null> {
+    /** One pass. Returns what it worked on, or null if there was nothing to do. */
+    async tick(signal: AbortSignal): Promise<string | null> {
       const answered = await d.github.collectFeedback();
       for (const a of answered) d.log(`#${a.issue.number} answered; back in the queue`);
+
+      const [pending] = await prsToReview(d.github);
+      if (pending) {
+        try {
+          await reviewPr(pending.pr, pending.history, { ...d.review, github: d.github, workspace: d.workspace, runsDir: d.runsDir, log: d.log }, signal);
+        } catch (err) {
+          d.log(`PR #${pending.pr.number} review crashed: ${errorText(err)}`);
+          // Mark the commit as seen so a broken PR does not block the queue; a new push retries.
+          await d.github.commentPr(pending.pr.number, `<!-- factory-review sha=${pending.pr.headRefOid} round=0 -->\nThe factory could not review this commit because of an error:\n\n\`\`\`\n${errorText(err).slice(0, 1500)}\n\`\`\``).catch(() => {});
+        }
+        return `PR #${pending.pr.number}`;
+      }
+
       const [next] = await d.github.listReady();
       if (!next) return null;
       await work(next, signal);
-      return next.number;
+      return `#${next.number}`;
     },
   };
 }

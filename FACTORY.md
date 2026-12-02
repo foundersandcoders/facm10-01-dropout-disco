@@ -8,10 +8,11 @@ People review and merge. The factory never merges.
 
 1. **GitHub issues are the only input.** No chat. Everything a developer wants the factory to know goes in an issue or a comment on one.
 2. **Picnic's rules win.** The coder reads picnic's `AGENTS.md`, `ARCHITECTURE.md`, `CODING_STANDARDS.md` and the OpenSpec change the issue links to. The pull request follows picnic's template.
-3. **One issue at a time.** The next one starts when the current one has a PR or is waiting for answers.
+3. **One job at a time, finishing before starting.** Each tick the factory first reviews an open PR that has new commits, and only then starts the next issue. An issue waiting for answers leaves the queue.
 4. **Questions go in the issue, all at once.** The coder builds everything a question does not block, then asks all its questions in one comment and the issue pauses. Small and technical choices it makes itself and lists under "Decisions" in the PR.
 5. **Every run ends in a PR.** A pass is ready for review. Anything else is a draft that shows the progress so far, with what is still failing.
-6. **The checks are not hidden.** The acceptance criteria are in the issue and the scenarios are in OpenSpec. The coder can see both.
+6. **Every PR gets a fresh review.** Major findings on the factory's own PRs go to a fresh fixer, and the PR is reviewed again. Minor findings are only reported.
+7. **The checks are not hidden.** The acceptance criteria are in the issue and the scenarios are in OpenSpec. The coder can see both.
 
 ## An issue's life
 
@@ -46,6 +47,30 @@ Each issue gets the branch `factory/issue-<n>`. When an issue comes back after f
 
 A round passes when the checks pass, the app loads cleanly, and no criterion fails. "Not checkable" items, such as a check on a real phone, go under "Not checked" in the PR.
 
+## The review loop
+
+It is driven by pull requests, not issues. It runs on every open PR on picnic that is not a draft, people's PRs included, once for each new head commit.
+
+```
+ PR opened, or new commits pushed
+        │
+        ▼
+ reviewer (fresh, read-only) ──► one comment: summary, major findings, minor findings folded away
+        │
+        ├─ no major findings ──────────────► done; a person reviews and merges
+        ├─ a person's PR ──────────────────► done; the factory never pushes to branches it did not open
+        ├─ factory PR, fewer than 3 fixes ─► fixer (fresh) ─► picnic's checks ─► push ─► new commit ─► reviewed again
+        │                                     (one retry in the same session if the checks fail;
+        │                                      still failing: the PR goes back to draft)
+        └─ factory PR, 3 fixes done ───────► the comment hands it to a person
+```
+
+- **Reviewer** ([reviewer](src/review/reviewer.ts)): follows picnic's own `.agents/skills/code-review` skill, on its two axes: Standards (picnic's documented rules plus its smell baseline) and Spec (the issue the PR closes, and its OpenSpec change). It sees the earlier rounds on the PR, so it can check fixes and accept good disputes. It never sees the coder's own account of the work.
+- **Major** means: a requirement, scenario or criterion missed; a bug or lost data; a broken rule from picnic's docs that matters (package boundaries, validation at the boundary, strict TypeScript, mocking Picnic's own modules, a required test missing, unrequested behaviour); or a security or privacy problem. Everything else is minor. When in doubt, minor.
+- **Fixer** ([fixer](src/review/fixer.ts)): starts fresh each round and gets only the major findings. It fixes exactly those, or disputes one with a reason instead of changing code.
+- The loop keeps its state in hidden markers in the factory's PR comments: which commits were reviewed and how many fix rounds ran.
+- The behaviour validator does not run again after a fix. Picnic's checks, including the e2e test, do.
+
 ## Layout
 
 ```
@@ -65,6 +90,10 @@ src/
     agent.ts         runs the Claude Code CLI headless
     proc.ts          child processes and their environment
     serve.ts         serves the built app on a free port
+  review/
+    loop.ts          review → fix → review, per PR, with its state in PR comments
+    reviewer.ts      reviewer prompt and report (major/minor findings)
+    fixer.ts         fixer prompt and report (fixed/disputed)
 scripts/doctor.ts    checks the box can run the factory, without calling a model
 ```
 
@@ -88,6 +117,7 @@ Picnic needs Node 24. The box has Node 22, so Node 24 is installed in `~/.local/
 ## Safety
 
 - The coder and the validator get no factory variables and no GitHub credentials. The factory itself pushes and opens PRs, as `foundersone`.
+- The reviewer can only read files and run read-only git commands.
 - They run with their own HOME (`$FACTORY_WORK_DIR/agent-home`), so they do not use this box's `claude` or `gh` logins. They need `CODER_CLAUDE_CODE_OAUTH_TOKEN` or `CODER_ANTHROPIC_API_KEY`.
 - Claude Code runs restricted: its file tools only reach the clone, and anything not pre-allowed is refused.
 - **The OS sandbox cannot run in this container.** It needs user namespaces, which the container blocks, so with `CODER_SANDBOX=required` the factory refuses to start. With `CODER_SANDBOX=off`, the coder's shell is limited to `pnpm` and read-only `git` commands. That is not a real boundary: `pnpm check` runs scripts the coder can edit, and those scripts could read anything this user can, including the `gh` login. Fixing it means starting the container with user namespaces allowed, or running the coder in its own container.

@@ -1,0 +1,161 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { FACTORY_MARKER, type Comment, type GitHubIssues, type PullRequest } from '../../connectors/github/index.js';
+import type { ChecksOutcome } from '../build/checks.js';
+import type { Logger } from '../build/loop.js';
+import { parseClosedIssue, toWorkItem, type WorkItem } from '../issue.js';
+import type { Workspace } from '../workspace.js';
+import { buildFixerPrompt, buildFixerRetryPrompt, formatFinding, type FixReport, type Fixer } from './fixer.js';
+import type { Finding, Review, Reviewer } from './reviewer.js';
+
+/**
+ * Review loop, driven by pull requests rather than issues:
+ *
+ *   PR opened or new commits ─► reviewer (fresh) ─► comment with all findings
+ *        ▲                                              │ major findings, factory PR, under the cap
+ *        └──────── push ◄── checks ◄── fixer (fresh) ◄──┘
+ *
+ * Minor findings are only reported. People's own PRs get the review but no fixer: the
+ * factory does not push to branches it did not create.
+ * State lives in hidden markers in the factory's PR comments: which commits were
+ * reviewed, and how many fix rounds ran.
+ */
+
+export const reviewMarker = (sha: string, round: number) => `<!-- factory-review sha=${sha} round=${round} -->`;
+export const fixMarker = (round: number) => `<!-- factory-fix round=${round} -->`;
+
+export interface ReviewHistory {
+  reviewedShas: Set<string>;
+  reviews: number;
+  fixes: number;
+  /** The factory's review and fix comments, without markers, oldest first. For the next reviewer. */
+  comments: string[];
+}
+
+export function readHistory(comments: Comment[]): ReviewHistory {
+  const h: ReviewHistory = { reviewedShas: new Set(), reviews: 0, fixes: 0, comments: [] };
+  for (const c of comments) {
+    if (!c.body.startsWith(FACTORY_MARKER)) continue;
+    const review = c.body.match(/<!-- factory-review sha=([0-9a-f]+) round=(\d+) -->/);
+    const fix = /<!-- factory-fix round=\d+ -->/.test(c.body);
+    if (review) {
+      h.reviewedShas.add(review[1]!);
+      // round=0 marks a commit the factory could not review (an error); it is not a round.
+      if (review[2] !== '0') h.reviews++;
+    }
+    if (fix) h.fixes++;
+    if (review || fix) h.comments.push(c.body.replace(/<!--[^]*?-->/g, '').trim());
+  }
+  return h;
+}
+
+/** Factory PRs come from `factory/` branches; only those get a fixer. */
+export const isFactoryPr = (pr: PullRequest) => pr.headRefName.startsWith('factory/');
+
+export function reviewComment(o: { review: Review; sha: string; round: number; fixing: boolean; capReached: boolean; factoryPr: boolean }): string {
+  const majors = o.review.findings.filter((f) => f.severity === 'major');
+  const minors = o.review.findings.filter((f) => f.severity === 'minor');
+  const lines = [reviewMarker(o.sha, o.round), `**Factory review, round ${o.round}** (commit ${o.sha.slice(0, 7)})`, '', o.review.summary.trim(), ''];
+  if (majors.length > 0) {
+    const next = o.fixing
+      ? 'A fixer is working on these now.'
+      : o.capReached
+        ? `The factory stops here after ${o.round - 1} fix round(s). A person needs to look at these.`
+        : o.factoryPr
+          ? ''
+          : 'For the author: the factory does not push to branches it did not open.';
+    lines.push(`**Major (${majors.length})** ${next}`.trim(), ...majors.map((f, i) => formatFinding(f, i + 1)), '');
+  } else {
+    lines.push('**No major findings.**', '');
+  }
+  if (minors.length > 0) {
+    lines.push(`<details><summary>Minor (${minors.length}): not acted on</summary>`, '', ...minors.map((f) => `- ${formatFinding(f, 0).replace(/^0\. /, '')}`), '', '</details>');
+  }
+  return lines.join('\n').trim();
+}
+
+export function fixComment(round: number, majors: Finding[], fix: FixReport, checksOk: boolean): string {
+  const byNumber = new Map(fix.responses.map((r) => [r.finding, r]));
+  return [
+    fixMarker(round),
+    `**Factory fix, round ${round}**`,
+    '',
+    fix.summary.trim(),
+    '',
+    ...majors.map((f, i) => {
+      const r = byNumber.get(i + 1);
+      return `${i + 1}. ${r ? `${r.action === 'fixed' ? 'Fixed' : 'Disputed'}: ${r.note}` : 'No answer from the fixer.'} (${f.problem.slice(0, 80)})`;
+    }),
+    '',
+    checksOk ? 'Checks pass. A fresh review follows.' : 'Checks still fail, so the PR is back in draft. A person needs to look.',
+  ].join('\n');
+}
+
+export interface ReviewDeps {
+  github: GitHubIssues;
+  workspace: Workspace;
+  reviewer: Reviewer;
+  fixer: Fixer;
+  checks: (repoDir: string, signal: AbortSignal) => Promise<ChecksOutcome>;
+  /** Fix rounds per PR before the factory hands it to a person. */
+  maxFixRounds: number;
+  runsDir: string;
+  log: Logger;
+}
+
+/** Open, non-draft PRs whose head commit has not been reviewed yet, with their history. */
+export async function prsToReview(github: GitHubIssues): Promise<{ pr: PullRequest; history: ReviewHistory }[]> {
+  const out: { pr: PullRequest; history: ReviewHistory }[] = [];
+  for (const pr of await github.listOpenPullRequests()) {
+    if (pr.isDraft) continue;
+    const history = readHistory(await github.getPrComments(pr.number));
+    if (!history.reviewedShas.has(pr.headRefOid)) out.push({ pr, history });
+  }
+  return out;
+}
+
+const failedCheck = (c: ChecksOutcome) => {
+  const f = c.results.find((r) => !r.ok);
+  return f ? `\`${f.name}\` failed:\n${f.output}` : '';
+};
+
+/** One review round on one PR, and the fix that follows it if there is one. */
+export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: ReviewDeps, signal: AbortSignal): Promise<void> {
+  const round = history.reviews + 1;
+  const runDir = join(d.runsDir, `pr-${pr.number}-review-${round}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  mkdirSync(runDir, { recursive: true });
+  const save = (name: string, data: unknown) => writeFileSync(join(runDir, name), JSON.stringify(data, null, 2) + '\n');
+
+  const factoryPr = isFactoryPr(pr);
+  await d.workspace.checkoutPr(pr, factoryPr);
+  const issueNumber = parseClosedIssue(pr.body);
+  let item: WorkItem | null = null;
+  if (issueNumber !== null) {
+    const issue = await d.github.getIssue(issueNumber).catch(() => null);
+    if (issue) item = toWorkItem(issue, []);
+  }
+
+  d.log(`PR #${pr.number} review round ${round}`);
+  const review = await d.reviewer.review({ pr, item, history: history.comments }, d.workspace.dir, signal);
+  save('review.json', review);
+  const majors = review.findings.filter((f) => f.severity === 'major');
+  const capReached = history.fixes >= d.maxFixRounds;
+  const fixing = majors.length > 0 && factoryPr && !capReached;
+  await d.github.commentPr(pr.number, reviewComment({ review, sha: pr.headRefOid, round, fixing, capReached, factoryPr }));
+  d.log(`PR #${pr.number}: ${majors.length} major, ${review.findings.length - majors.length} minor${fixing ? '; fixing' : ''}`);
+  if (!fixing) return;
+
+  // Fresh fixer; one retry in the same session if the checks fail.
+  const fixRound = history.fixes + 1;
+  let fix = await d.fixer.run({ prompt: buildFixerPrompt(pr.number, item, majors), repoDir: d.workspace.dir, findings: majors.length, signal });
+  let checks = await d.checks(d.workspace.dir, signal);
+  if (!checks.ok) {
+    fix = await d.fixer.run({ prompt: buildFixerRetryPrompt(failedCheck(checks)), repoDir: d.workspace.dir, sessionId: fix.sessionId ?? undefined, findings: majors.length, signal });
+    checks = await d.checks(d.workspace.dir, signal);
+  }
+  save('fix.json', { fix: fix.report, checks });
+
+  if (await d.workspace.commitAll(`Fix review round ${round} on #${pr.number}`)) await d.workspace.push(pr.headRefName);
+  if (!checks.ok) await d.github.markPrDraft(pr.number);
+  await d.github.commentPr(pr.number, fixComment(fixRound, majors, fix.report, checks.ok));
+}
