@@ -99,6 +99,7 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
     'Follow the review in .agents/skills/code-review/SKILL.md: the Standards axis (every document on how code is written here, CODING_STANDARDS.md and ARCHITECTURE.md first, plus its smell baseline) and the Spec axis. Do both axes yourself, one after the other. Skip its steps about asking the user and starting sub-agents: the fixed point and the spec are given here.',
     '',
   ];
+  lines.push('The PR description (the PR title and body become the commit message on main):', '', i.pr.body.trim() || '(empty)', '');
   if (i.item) {
     lines.push(
       `Spec axis: the PR delivers issue #${i.item.number}, "${i.item.title}", and the OpenSpec change ${i.item.specPath ?? 'that the issue links to'}. The issue:`,
@@ -107,7 +108,7 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
       '',
     );
   } else {
-    lines.push('Spec axis: the PR names no issue. Judge it against its description and any OpenSpec change it touches.', '', 'PR description:', '', i.pr.body.trim() || '(empty)', '');
+    lines.push('Spec axis: the PR names no issue. Judge it against its description above and any OpenSpec change it touches.', '');
   }
   if (i.history.length > 0) {
     lines.push(

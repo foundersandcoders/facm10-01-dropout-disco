@@ -23,22 +23,25 @@ import type { Finding, Review, Reviewer } from './reviewer.js';
  */
 
 export const reviewMarker = (sha: string, round: number) => `<!-- factory-review sha=${sha} round=${round} -->`;
-export const fixMarker = (round: number) => `<!-- factory-fix round=${round} -->`;
+export const fixMarker = (round: number, blocked = false) => `<!-- factory-fix round=${round}${blocked ? ' blocked' : ''} -->`;
 
 export interface ReviewHistory {
   reviewedShas: Set<string>;
   reviews: number;
   fixes: number;
+  /** A fixer was blocked: fixing again would fail the same way, so a person takes over. */
+  blocked: boolean;
   /** The factory's review and fix comments, without markers, oldest first. For the next reviewer. */
   comments: string[];
 }
 
 export function readHistory(comments: Comment[]): ReviewHistory {
-  const h: ReviewHistory = { reviewedShas: new Set(), reviews: 0, fixes: 0, comments: [] };
+  const h: ReviewHistory = { reviewedShas: new Set(), reviews: 0, fixes: 0, blocked: false, comments: [] };
   for (const c of comments) {
     if (!c.body.startsWith(FACTORY_MARKER)) continue;
     const review = c.body.match(/<!-- factory-review sha=([0-9a-f]+) round=(\d+) -->/);
-    const fix = /<!-- factory-fix round=\d+ -->/.test(c.body);
+    const fix = /<!-- factory-fix round=\d+( blocked)? -->/.test(c.body);
+    if (/<!-- factory-fix round=\d+ blocked -->/.test(c.body)) h.blocked = true;
     if (review) {
       // round=0 marks a commit the factory could not review (an error). It is neither a
       // round nor a review, so the commit is tried again (the runner limits that to once
@@ -57,14 +60,16 @@ export function readHistory(comments: Comment[]): ReviewHistory {
 /** Factory PRs come from `factory/` branches; only those get a fixer. */
 export const isFactoryPr = (pr: PullRequest) => pr.headRefName.startsWith('factory/');
 
-export function reviewComment(o: { review: Review; sha: string; round: number; fixing: boolean; capReached: boolean; factoryPr: boolean }): string {
+export function reviewComment(o: { review: Review; sha: string; round: number; fixing: boolean; capReached: boolean; factoryPr: boolean; blocked?: boolean }): string {
   const majors = o.review.findings.filter((f) => f.severity === 'major');
   const minors = o.review.findings.filter((f) => f.severity === 'minor');
   const lines = [reviewMarker(o.sha, o.round), `**Factory review, round ${o.round}** (commit ${o.sha.slice(0, 7)})`, '', o.review.summary.trim(), ''];
   if (majors.length > 0) {
     const next = o.fixing
       ? 'A fixer is working on these now.'
-      : o.capReached
+      : o.blocked
+        ? 'An earlier fixer was blocked, so the factory stops fixing. A person needs to look at these.'
+        : o.capReached
         ? `The factory stops here after ${o.round - 1} fix round(s). A person needs to look at these.`
         : o.factoryPr
           ? ''
@@ -81,18 +86,24 @@ export function reviewComment(o: { review: Review; sha: string; round: number; f
 
 export function fixComment(round: number, majors: Finding[], fix: FixReport, checksOk: boolean): string {
   const byNumber = new Map(fix.responses.map((r) => [r.finding, r]));
+  const blocked = fix.responses.some((r) => r.action === 'blocked');
+  const label = { fixed: 'Fixed', disputed: 'Disputed', blocked: 'BLOCKED' } as const;
   return [
-    fixMarker(round),
+    fixMarker(round, blocked),
     `**Factory fix, round ${round}**`,
     '',
     fix.summary.trim(),
     '',
     ...majors.map((f, i) => {
       const r = byNumber.get(i + 1);
-      return `${i + 1}. ${r ? `${r.action === 'fixed' ? 'Fixed' : 'Disputed'}: ${r.note}` : 'No answer from the fixer.'} (${f.problem.slice(0, 80)})`;
+      return `${i + 1}. ${r ? `${label[r.action]}: ${r.note}` : 'No answer from the fixer.'} (${f.problem.slice(0, 80)})`;
     }),
     '',
-    checksOk ? 'Checks pass. A fresh review follows.' : 'Checks still fail, so the PR is back in draft. A person needs to look.',
+    blocked
+      ? 'The fixer was blocked on at least one finding, so the factory stops fixing this PR: that is a problem with the factory, not the code. A person needs to look.'
+      : checksOk
+        ? 'Checks pass. A fresh review follows.'
+        : 'Checks still fail, so the PR is back in draft. A person needs to look.',
   ].join('\n');
 }
 
@@ -151,8 +162,8 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
   save('review.json', review);
   const majors = review.findings.filter((f) => f.severity === 'major');
   const capReached = history.fixes >= d.maxFixRounds;
-  const fixing = majors.length > 0 && factoryPr && !capReached;
-  await d.github.commentPr(pr.number, reviewComment({ review, sha: pr.headRefOid, round, fixing, capReached, factoryPr }));
+  const fixing = majors.length > 0 && factoryPr && !capReached && !history.blocked;
+  await d.github.commentPr(pr.number, reviewComment({ review, sha: pr.headRefOid, round, fixing, capReached, factoryPr, blocked: history.blocked }));
   d.log(`PR #${pr.number}: ${majors.length} major, ${review.findings.length - majors.length} minor${fixing ? '; fixing' : ''}`);
   if (!fixing) return;
 

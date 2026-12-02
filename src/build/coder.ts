@@ -126,6 +126,7 @@ export function buildCoderPrompt(item: WorkItem): string {
     '- Work only inside this directory.',
     '- Do not edit PRODUCT.md, MISSION.md, GLOSSARY.md or the OpenSpec specs. You may tick the tasks.md boxes that this issue completes.',
     '- Do not commit, branch or push. The factory does that.',
+    '- Delete files with `git rm <path>` (tracked) or `git clean -f <path>` (untracked). Before you finish, delete every temporary file you made, such as debug configs and scripts. Everything left in the folder ends up in the pull request.',
     '- Before you finish, run `pnpm format`, then `pnpm check` and `pnpm test:e2e`, and fix every failure. Before the first `pnpm test:e2e`, run `pnpm --filter @picnic/web exec playwright install webkit`.',
     '',
     '## Questions',
@@ -185,6 +186,10 @@ const UNSANDBOXED_BASH = [
   'Bash(pnpm exec openspec *)',
   'Bash(pnpm exec tsc *)',
   'Bash(pnpm exec vitest *)',
+  // Deleting through git keeps it inside the repo: tracked files, and named untracked ones.
+  'Bash(git rm *)',
+  'Bash(git mv *)',
+  'Bash(git clean -f *)',
   'Bash(git status *)',
   'Bash(git diff *)',
   'Bash(git log *)',

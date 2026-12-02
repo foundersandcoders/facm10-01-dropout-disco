@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { FACTORY_MARKER, type Comment, type GitHubIssues, type PullRequest } from '../connectors/github/index.js';
 import type { ChecksOutcome } from '../src/build/checks.js';
 import { buildFixerPrompt, type Fixer } from '../src/review/fixer.js';
-import { prsToReview, readHistory, reviewComment, reviewMarker, reviewPr, type ReviewDeps } from '../src/review/loop.js';
+import { fixMarker, prsToReview, readHistory, reviewComment, reviewMarker, reviewPr, type ReviewDeps } from '../src/review/loop.js';
 import { buildReviewerPrompt, checkReview, type Finding, type Review } from '../src/review/reviewer.js';
 import type { Workspace } from '../src/workspace.js';
 
@@ -127,6 +127,25 @@ describe('review loop', () => {
     const h = readHistory([ours(`${reviewMarker('abc', 0)}\nerror`)]);
     expect(h.reviews).toBe(0);
     expect(h.reviewedShas.has('abc')).toBe(false);
+  });
+});
+
+describe('blocked fixer', () => {
+  it('stops fixing once a fixer was blocked, and says why', async () => {
+    const { deps, events, target } = harness({ review: { summary: '', findings: [finding('major', 'Delete the debug file.')] } });
+    const blockedFixer: Fixer = { run: async () => ({ report: { summary: '', responses: [{ finding: 1, action: 'blocked', note: 'rm was refused' }] }, sessionId: null }) };
+    await reviewPr(target, readHistory([]), { ...deps, fixer: blockedFixer }, signal);
+    const fixNote = events.find((e) => e.includes('Factory fix'));
+    expect(fixNote).toBeDefined();
+    const history = readHistory([ours(`${fixMarker(1, true)}\n**Factory fix, round 1**`)]);
+    expect(history.blocked).toBe(true);
+    const again = harness({ review: { summary: '', findings: [finding('major', 'Delete the debug file.')] } });
+    await reviewPr(again.target, history, again.deps, signal);
+    expect(again.events).not.toContain('fixer');
+  });
+
+  it('shows the reviewer the PR description', () => {
+    expect(buildReviewerPrompt({ pr: pr({ body: 'Checked: local build shows abc1234' }), item: null, history: [] })).toContain('Checked: local build shows abc1234');
   });
 });
 

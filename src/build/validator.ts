@@ -126,6 +126,8 @@ export function buildValidatorPrompt(item: WorkItem, url: string, retryReason?: 
 }
 
 export interface ValidatorOptions {
+  /** Where the browser tool writes snapshots and screenshots. Never inside the product repo. */
+  outputDir: string;
   /** Watches each run, for the dashboard. */
   watch?: WatchFactory;
   env: Record<string, string>;
@@ -134,10 +136,10 @@ export interface ValidatorOptions {
   bin?: string;
 }
 
-export function validatorArgs(url: string, o: Pick<ValidatorOptions, 'model'>): string[] {
+export function validatorArgs(url: string, o: Pick<ValidatorOptions, 'model' | 'outputDir'>): string[] {
   const mcp = {
     command: 'npx',
-    args: ['-y', PLAYWRIGHT_MCP, '--headless', '--isolated', '--browser', 'webkit', '--device', DEVICE, '--allowed-origins', new URL(url).origin],
+    args: ['-y', PLAYWRIGHT_MCP, '--headless', '--isolated', '--browser', 'webkit', '--device', DEVICE, '--allowed-origins', new URL(url).origin, '--output-dir', o.outputDir],
   };
   const args = [
     // Read-only file tools for the code and the spec. No Bash, no Edit, no web access.

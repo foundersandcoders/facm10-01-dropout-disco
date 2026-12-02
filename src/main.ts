@@ -59,7 +59,7 @@ async function main(): Promise<void> {
       maxRounds: config.maxRounds,
       coder: createClaudeCoder({ sandbox: config.sandbox, env, timeoutMs: config.coderTimeoutMs, model: config.coderModel || undefined, watch: () => status.watchAgent('coder') }),
       checks,
-      validator: createValidator({ env, timeoutMs: config.validatorTimeoutMs, model: config.validatorModel || undefined, watch: () => status.watchAgent('validator') }),
+      validator: createValidator({ env, outputDir: join(config.workDir, 'validator-output'), timeoutMs: config.validatorTimeoutMs, model: config.validatorModel || undefined, watch: () => status.watchAgent('validator') }),
       log,
     },
     review: {

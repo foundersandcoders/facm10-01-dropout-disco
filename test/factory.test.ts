@@ -97,6 +97,20 @@ describe('coder prompt', () => {
     expect(() => checkCoderReport({ ...report(), status: 'needs_feedback' })).toThrow();
   });
 
+  it('tells the coder to delete through git and clean up', () => {
+    const p = buildCoderPrompt(item);
+    expect(p).toContain('git rm <path>');
+    expect(p).toContain('delete every temporary file you made');
+    const args = coderArgs({ sandbox: 'off' });
+    expect(args[args.indexOf('--allowedTools') + 1]).toContain('Bash(git rm *)');
+  });
+
+  it('keeps the validator tool output out of the repo', async () => {
+    const { validatorArgs } = await import('../src/build/validator.js');
+    const args = validatorArgs('http://127.0.0.1:5/', { outputDir: '/tmp/out' }).join(' ');
+    expect(args).toContain('"--output-dir","/tmp/out"');
+  });
+
   it('limits unsandboxed Bash to pnpm and read-only git', () => {
     const args = coderArgs({ sandbox: 'off' });
     const allowed = args[args.indexOf('--allowedTools') + 1]!;
@@ -279,7 +293,7 @@ describe('validator browser', () => {
     // A fake agent CLI that reports a dead browser.
     const bin = join(repo, 'fake.mjs');
     writeFileSync(bin, `#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({type:'result',is_error:false,result:'',structured_output:{browserWorked:false,smokeOk:false,results:[{criterion:1,verdict:'not_checkable',method:'browser',observed:'WebKit is not installed'},{criterion:2,verdict:'not_checkable',method:'browser',observed:'same'}]}})+'\\n')\n`, { mode: 0o755 });
-    const v = createValidator({ env: { ...process.env } as Record<string, string>, timeoutMs: 10_000, bin });
+    const v = createValidator({ env: { ...process.env } as Record<string, string>, outputDir: join(repo, 'out'), timeoutMs: 10_000, bin });
     await expect(v.validate(item, repo, new AbortController().signal)).rejects.toBeInstanceOf(InfraError);
   });
 });

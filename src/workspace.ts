@@ -24,6 +24,9 @@ export interface Workspace {
 
 export const branchFor = (issue: number) => `factory/issue-${issue}`;
 
+/** Agents' tool output that must never reach a commit, whatever an agent leaves behind. */
+export const NEVER_COMMIT = ['.playwright-mcp'];
+
 export function createWorkspace(o: { repo: string; dir: string; timeoutMs?: number }): Workspace {
   const timeoutMs = o.timeoutMs ?? 5 * 60_000;
   const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined));
@@ -69,6 +72,8 @@ export function createWorkspace(o: { repo: string; dir: string; timeoutMs?: numb
 
     async commitAll(message) {
       await git(['add', '-A']);
+      // Unstage tool output an agent left behind (no error when there is none).
+      await git(['reset', '-q', '--', ...NEVER_COMMIT]);
       if ((await git(['status', '--porcelain'])) === '') return false;
       await git(['commit', '-q', '-m', message]);
       return true;

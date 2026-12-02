@@ -13,7 +13,8 @@ import type { Finding } from './reviewer.js';
 export interface FixResponse {
   /** 1-based number of the finding. */
   finding: number;
-  action: 'fixed' | 'disputed';
+  /** blocked: the fix is right but the fixer could not do it (a tool or permission was missing). */
+  action: 'fixed' | 'disputed' | 'blocked';
   note: string;
 }
 
@@ -36,7 +37,7 @@ export const FIX_SCHEMA = {
         required: ['finding', 'action', 'note'],
         properties: {
           finding: { type: 'integer' },
-          action: { type: 'string', enum: ['fixed', 'disputed'] },
+          action: { type: 'string', enum: ['fixed', 'disputed', 'blocked'] },
           note: { type: 'string' },
         },
       },
@@ -48,7 +49,7 @@ export function checkFixReport(value: unknown, count: number): FixReport {
   if (!value || typeof value !== 'object') throw new Error('fixer returned no report');
   const r = value as Record<string, unknown>;
   const responses = (Array.isArray(r['responses']) ? (r['responses'] as Record<string, unknown>[]) : [])
-    .map((x) => ({ finding: Number(x['finding']), action: x['action'] === 'disputed' ? 'disputed' : 'fixed', note: String(x['note'] ?? '') }) as FixResponse)
+    .map((x) => ({ finding: Number(x['finding']), action: x['action'] === 'disputed' || x['action'] === 'blocked' ? x['action'] : 'fixed', note: String(x['note'] ?? '') }) as FixResponse)
     .filter((x) => Number.isInteger(x.finding) && x.finding >= 1 && x.finding <= count);
   return { summary: String(r['summary'] ?? ''), responses };
 }
@@ -72,6 +73,8 @@ export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors
     'Rules:',
     '- Fix exactly these problems. Do not refactor, restyle or add anything else.',
     '- If a finding is wrong, do not change the code for it. Mark it "disputed" and say why, citing the docs or the spec.',
+    '- If a finding is right but you cannot fix it here (a command is refused, a tool is missing), mark it "blocked" and say exactly what was refused. Do not mark it "disputed".',
+    '- Delete files with `git rm <path>` (tracked) or `git clean -f <path>` (untracked). Leave no temporary files behind.',
     '- Work only inside this directory. Do not commit, branch or push. The factory does that.',
     '- Before you finish, run `pnpm format`, then `pnpm check` and `pnpm test:e2e`, and fix every failure.',
     '',
