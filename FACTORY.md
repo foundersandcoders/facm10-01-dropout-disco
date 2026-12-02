@@ -96,6 +96,7 @@ src/
     fixer.ts         fixer prompt and report (fixed/disputed)
   status.ts          what the factory is doing now, and the on/off switch
   dashboard/         the dashboard page and its small server
+scripts/watch.ts     the dashboard in the terminal (npm run watch)
 scripts/doctor.ts    checks the box can run the factory, without calling a model
 ```
 
@@ -127,14 +128,20 @@ It cannot be turned on while something blocks it, such as missing agent credenti
 
 ### Dashboard
 
-`http://127.0.0.1:4870` (`DASHBOARD_PORT`). It shows:
+In a terminal on the box (the easy way over SSH):
+
+```
+cd <this repo> && npm run watch      # o: turn on/off (asks first), q: quit
+```
+
+In a browser: `http://127.0.0.1:4870` (`DASHBOARD_PORT`). Both show:
 
 - whether the factory is off, on and idle, or working, and the switch;
 - the job now: the issue or PR, its step (coder, checks, validator; or reviewer, fixer, checks), the round, how long it has taken, and a live feed of what the agent is doing (files read and edited, commands, browser actions);
 - the queue: ready issues, issues waiting for answers, PRs to review;
 - finished jobs with their outcome and link, and recent events.
 
-It listens on 127.0.0.1 only. To open it from your laptop, forward the port: VS Code's Ports panel, or `ssh -L 4870:127.0.0.1:4870 <this box>`.
+The web page listens on 127.0.0.1 inside the container, which has its own network, so an SSH tunnel to the host does not reach it. Use `npm run watch`, or VS Code's Ports panel if you are attached to the container.
 Do not set `DASHBOARD_HOST=0.0.0.0` on a network you do not trust: the switch has no login.
 
 Each agent's full event stream is saved next to its prompts and reports in the job's run folder, as `transcript-<step>-round-<n>.jsonl`.
