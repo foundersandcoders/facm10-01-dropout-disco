@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createGitHubIssues } from '../connectors/github/index.js';
 import { runChecks } from './build/checks.js';
 import { createClaudeCoder } from './build/coder.js';
-import { productEnv, run } from './build/proc.js';
+import { hasAgentCredentials, productEnv, run } from './build/proc.js';
 import { createValidator } from './build/validator.js';
 import { loadConfig, loadDotEnv } from './config.js';
 import { startDashboard } from './dashboard/server.js';
@@ -23,8 +23,8 @@ async function main(): Promise<void> {
   const once = process.argv.includes('--once');
 
   const blockers: string[] = [];
-  if (!process.env['CODER_CLAUDE_CODE_OAUTH_TOKEN']?.trim() && !process.env['CODER_ANTHROPIC_API_KEY']?.trim()) {
-    blockers.push('the agents have no credentials. Set CODER_CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or CODER_ANTHROPIC_API_KEY in .env, then restart the factory.');
+  if (!hasAgentCredentials()) {
+    blockers.push('the agents have no credentials. Start the factory from a shell where `claude -p` works (it passes CLAUDE_CODE_OAUTH_TOKEN on), or set CODER_CLAUDE_CODE_OAUTH_TOKEN or CODER_ANTHROPIC_API_KEY in .env.');
   }
   const warnings = config.sandbox === 'off' ? ['Running without the OS sandbox (CODER_SANDBOX=off). See FACTORY.md "Safety".'] : [];
   const status = new FactoryStatus({ repo: config.repo, stateFile: join(config.workDir, 'state.json'), onlyIssues: config.onlyIssues, blockers, warnings, contextWindow: config.contextWindow });

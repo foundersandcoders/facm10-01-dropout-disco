@@ -30,6 +30,11 @@ export function childEnv(
  *  3. nothing: the CLI uses its own login (`claude` /login, or a CLAUDE_CODE_OAUTH_TOKEN
  *     already in the environment, which is not a factory variable and passes through).
  */
+/** True when the agents will have some way to sign in: a factory credential, or one already in the environment. */
+export function hasAgentCredentials(env: Record<string, string | undefined> = process.env): boolean {
+  return ['CODER_ANTHROPIC_API_KEY', 'CODER_CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'].some((k) => Boolean(env[k]?.trim()));
+}
+
 export function agentAuthEnv(env: Record<string, string | undefined> = process.env): Record<string, string> {
   const key = env['CODER_ANTHROPIC_API_KEY']?.trim();
   if (key) return { ANTHROPIC_API_KEY: key };
