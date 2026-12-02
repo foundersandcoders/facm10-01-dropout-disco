@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Factory</title>
+<style>
+  :root {
+    --bg: #eef0f3;
+    --slide: #ffffff;
+    --ink: #1c2230;
+    --muted: #5b6475;
+    --line: #8a93a5;
+    --box: #f6f7f9;
+    --border: #c9ced8;
+    --human: #d9480f;   --human-bg: #fff1e8;
+    --gh: #24292f;      --gh-bg: #eef0f3;
+    --build: #1c64c8;   --build-bg: #e7f0fd;
+    --review: #7a3fc4;  --review-bg: #f2eafc;
+    --ceo: #b7791f;     --ceo-bg: #fdf4e3;
+    --dash: #2f855a;    --dash-bg: #e6f4ec;
+    --cf: #e8590c;      --cf-bg: #fff0e6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .deck { position: fixed; inset: 0; display: grid; place-items: center; }
+  .slide { display: none; width: 1280px; height: 720px; background: var(--slide);
+    border-radius: 14px; box-shadow: 0 10px 40px rgba(20,30,50,.12);
+    padding: 36px 48px 28px; transform-origin: center center; position: absolute;
+    flex-direction: column; }
+  .slide.active { display: flex; }
+  h1 { font-size: 34px; margin: 0 0 4px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 17px; margin: 0 0 14px; }
+  svg { width: 100%; flex: 1; min-height: 0; }
+  svg text { font-family: inherit; fill: var(--ink); }
+  .t { font-size: 15px; font-weight: 600; }
+  .s { font-size: 12.5px; fill: var(--muted); }
+  .lbl { font-size: 12px; fill: var(--muted); }
+  .cap { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+  .foot { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .nav { position: fixed; bottom: 14px; right: 18px; display: flex; gap: 8px; }
+  .nav button { border: 1px solid var(--border); background: #fff; border-radius: 8px;
+    padding: 6px 12px; font-size: 14px; cursor: pointer; color: var(--ink); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  .card { border: 1px solid var(--border); border-radius: 12px; padding: 18px 22px; background: var(--box); }
+  .card h2 { margin: 0 0 10px; font-size: 20px; }
+  .card ul { margin: 0; padding-left: 20px; line-height: 1.55; font-size: 16px; }
+  .card li { margin-bottom: 4px; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; margin-right: 6px; }
+  code { font-size: .92em; background: #eceef2; padding: 1px 5px; border-radius: 4px; }
+  @media print {
+    body { background: #fff; }
+    .deck { position: static; display: block; }
+    .slide { display: flex !important; position: relative; transform: none !important;
+      box-shadow: none; page-break-after: always; margin: 0 auto; }
+    .nav { display: none; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7485"/>
+    </marker>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b7791f"/>
+    </marker>
+  </defs>
+</svg>
+
+<div class="deck">
+
+<!-- ============ 1. THE WHOLE FACTORY ============ -->
+<section class="slide">
+  <h1>The factory, end to end</h1>
+  <p class="sub">People write the issues and merge the PRs. In between, agents build, check and review the code, and GitHub holds all the state.</p>
+  <svg viewBox="0 0 1184 612">
+    <!-- PEOPLE -->
+    <rect x="8" y="100" width="158" height="330" rx="12" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <text class="cap" x="24" y="126" style="fill:#d9480f">PEOPLE</text>
+    <text class="t" x="24" y="150">The team</text>
+    <text class="s" x="24" y="180">write OpenSpec</text>
+    <text class="s" x="24" y="198">slice it into issues</text>
+    <text class="s" x="24" y="216">answer questions</text>
+    <text class="s" x="24" y="250">review PRs</text>
+    <text class="s" x="24" y="268">open the preview</text>
+    <text class="s" x="24" y="286">on a real phone</text>
+    <text class="s" x="24" y="304">merge</text>
+    <text class="s" x="24" y="338">switch the factory</text>
+    <text class="s" x="24" y="356">on and off</text>
+    <text class="s" x="24" y="390">approve CEO changes</text>
+    <text class="s" x="24" y="408">to safety rules</text>
+
+    <!-- GITHUB -->
+    <rect x="270" y="80" width="180" height="526" rx="12" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
+    <text class="cap" x="284" y="102" style="fill:#24292f">GITHUB · PICNIC</text>
+    <rect x="284" y="112" width="152" height="60" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="298" y="137">Issues</text>
+    <text class="s" x="298" y="157">labels hold the state</text>
+    <rect x="284" y="268" width="152" height="132" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="298" y="294">Pull requests</text>
+    <text class="s" x="298" y="314">factory/issue-&lt;n&gt;</text>
+    <text class="s" x="298" y="332">CI: check + e2e</text>
+    <text class="s" x="298" y="350">review comments</text>
+    <rect x="284" y="550" width="152" height="44" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="298" y="577">main</text>
+
+    <!-- FACTORY -->
+    <rect x="500" y="80" width="450" height="380" rx="14" fill="none" stroke="#9aa3b5" stroke-dasharray="6 5" stroke-width="1.4"/>
+    <text class="cap" x="516" y="102" style="fill:#5b6475">THE FACTORY · runs on this box</text>
+    <text class="cap" x="640" y="134" style="fill:#1c64c8">BUILD LOOP · up to 3 rounds</text>
+    <rect x="520" y="146" width="120" height="60" rx="9" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.5"/>
+    <text class="t" x="534" y="172">Coder</text>
+    <text class="s" x="534" y="191">Claude Code</text>
+    <rect x="668" y="146" width="120" height="60" rx="9" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.5"/>
+    <text class="t" x="682" y="172">Checks</text>
+    <text class="s" x="682" y="191">picnic's CI</text>
+    <rect x="816" y="146" width="122" height="60" rx="9" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.5"/>
+    <text class="t" x="830" y="172">Validator</text>
+    <text class="s" x="830" y="191">on an iPhone</text>
+
+    <text class="cap" x="520" y="340" style="fill:#7a3fc4">REVIEW LOOP · every open PR</text>
+    <rect x="520" y="350" width="150" height="60" rx="9" fill="#f2eafc" stroke="#7a3fc4" stroke-width="1.5"/>
+    <text class="t" x="534" y="376">Reviewer</text>
+    <text class="s" x="534" y="395">fresh, read-only</text>
+    <rect x="712" y="350" width="150" height="60" rx="9" fill="#f2eafc" stroke="#7a3fc4" stroke-width="1.5"/>
+    <text class="t" x="726" y="376">Fixer</text>
+    <text class="s" x="726" y="395">major findings only</text>
+
+    <!-- DASHBOARD -->
+    <rect x="990" y="150" width="186" height="100" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text class="cap" x="1004" y="172" style="fill:#2f855a">DASHBOARD</text>
+    <text class="s" x="1004" y="194">npm run watch, or :4870</text>
+    <text class="s" x="1004" y="212">current job, every agent,</text>
+    <text class="s" x="1004" y="230">queue, on/off switch</text>
+
+    <!-- CEO -->
+    <rect x="990" y="300" width="186" height="110" rx="10" fill="#fdf4e3" stroke="#b7791f" stroke-width="1.6"/>
+    <text class="cap" x="1004" y="322" style="fill:#b7791f">CEO AGENT · PR #5</text>
+    <text class="s" x="1004" y="344">watches the factory,</text>
+    <text class="s" x="1004" y="362">checks every 15 min,</text>
+    <text class="s" x="1004" y="380">fixes the factory's own</text>
+    <text class="s" x="1004" y="398">code, never picnic's</text>
+
+    <!-- CLOUDFLARE -->
+    <rect x="520" y="482" width="220" height="58" rx="10" fill="#fff0e6" stroke="#e8590c" stroke-width="1.6"/>
+    <text class="cap" x="534" y="504" style="fill:#e8590c">CLOUDFLARE · PREVIEW</text>
+    <text class="s" x="534" y="526">a link for every PR</text>
+    <rect x="990" y="546" width="186" height="58" rx="10" fill="#fff0e6" stroke="#e8590c" stroke-width="1.6"/>
+    <text class="cap" x="1004" y="568" style="fill:#e8590c">CLOUDFLARE · LIVE</text>
+    <text class="s" x="1004" y="590">one-click rollback</text>
+
+    <!-- arrows -->
+    <g fill="none" stroke-width="1.6">
+      <path d="M166 142 H280" stroke="#d9480f" marker-end="url(#ah)"/>
+      <path d="M166 330 H280" stroke="#d9480f" marker-end="url(#ah)"/>
+      <path d="M300 400 V546" stroke="#d9480f" marker-end="url(#ah)"/>
+      <g stroke="#6b7485">
+        <path d="M436 160 H516" marker-end="url(#a)"/>
+        <path d="M570 146 V124 H440" stroke-dasharray="5 4" marker-end="url(#a)"/>
+        <path d="M640 176 H664" marker-end="url(#a)"/>
+        <path d="M788 176 H812" marker-end="url(#a)"/>
+        <path d="M876 206 V284 H440" marker-end="url(#a)"/>
+        <path d="M436 380 H516" marker-end="url(#a)"/>
+        <path d="M670 380 H708" marker-end="url(#a)"/>
+        <path d="M787 410 V440 H424 V404" marker-end="url(#a)"/>
+        <path d="M950 200 H986" marker-end="url(#a)"/>
+        <path d="M1083 300 V254" marker-end="url(#a)"/>
+      </g>
+      <path d="M986 355 H954" stroke="#b7791f" stroke-dasharray="5 4" marker-end="url(#ac)"/>
+      <path d="M392 400 V511 H516" stroke="#e8590c" marker-end="url(#a)"/>
+      <path d="M436 576 H986" stroke="#e8590c" marker-end="url(#a)"/>
+    </g>
+
+    <!-- arrow labels -->
+    <text class="lbl" x="172" y="134">add issue +</text>
+    <text class="lbl" x="172" y="160">ready-for-agent</text>
+    <text class="lbl" x="172" y="322">review,</text>
+    <text class="lbl" x="172" y="348">comment</text>
+    <text class="lbl" x="306" y="470" style="fill:#d9480f">merge</text>
+    <text class="lbl" x="452" y="152">takes one</text>
+    <text class="lbl" x="452" y="118">all its questions</text>
+    <text class="lbl" x="600" y="276">opens a PR (a draft if it isn't passing)</text>
+    <text class="lbl" x="448" y="398">commits</text>
+    <text class="lbl" x="560" y="454">fixer pushes a fix, reviewed again</text>
+    <text class="lbl" x="1092" y="282">reads status</text>
+    <text class="lbl" x="400" y="503" style="fill:#e8590c">preview</text>
+    <text class="lbl" x="600" y="568" style="fill:#e8590c">a merge to main deploys to the live app</text>
+  </svg>
+  <div class="foot"><span><span class="pill" style="background:#fff1e8;color:#d9480f">orange arrows</span>a person acts · the CEO is in open PR #5, not merged yet</span><span>1 / 4</span></div>
+</section>
+
+<!-- ============ 2. BUILD LOOP ============ -->
+<section class="slide">
+  <h1>Building one issue</h1>
+  <p class="sub">The factory works on one job at a time. Every run ends in a pull request, and the factory never merges it.</p>
+  <svg viewBox="0 0 1184 560">
+    <g fill="none" stroke="#6b7485" stroke-width="1.6">
+      <path d="M190 90 H246" marker-end="url(#a)"/>
+      <path d="M418 90 H474" marker-end="url(#a)"/>
+      <path d="M646 90 H702" marker-end="url(#a)"/>
+      <path d="M874 90 H930" marker-end="url(#a)"/>
+      <!-- fail loops back -->
+      <path d="M788 124 V170 H560 V128" marker-end="url(#a)" stroke="#c92a2a" stroke-dasharray="5 4"/>
+      <path d="M1016 124 V190 H540 V128" marker-end="url(#a)" stroke="#c92a2a" stroke-dasharray="5 4"/>
+      <!-- outcomes -->
+      <path d="M1016 210 V250" stroke="none"/>
+      <path d="M560 210 V236 M560 236 H190 V266" marker-end="url(#a)"/>
+      <path d="M560 236 H1016 V266" marker-end="url(#a)"/>
+      <path d="M560 236 V266" marker-end="url(#a)"/>
+      <path d="M560 236 H788 V266" marker-end="url(#a)"/>
+      <path d="M560 236 H360 V266" marker-end="url(#a)"/>
+    </g>
+    <text class="lbl" x="600" y="164" style="fill:#c92a2a">checks fail: the output goes back to the coder</text>
+    <text class="lbl" x="600" y="206" style="fill:#c92a2a">a criterion fails: the evidence goes back (same session, up to 3 rounds)</text>
+
+    <rect x="20" y="56" width="170" height="68" rx="10" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <text class="t" x="36" y="84">Person adds</text>
+    <text class="s" x="36" y="104">ready-for-agent</text>
+    <rect x="250" y="56" width="168" height="68" rx="10" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
+    <text class="t" x="266" y="84">Claim</text>
+    <text class="s" x="266" y="104">factory:in-progress</text>
+    <rect x="478" y="56" width="168" height="68" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="t" x="494" y="84">Coder</text>
+    <text class="s" x="494" y="104">reads picnic's docs</text>
+    <rect x="706" y="56" width="168" height="68" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="t" x="722" y="84">Picnic's checks</text>
+    <text class="s" x="722" y="104">same as CI</text>
+    <rect x="934" y="56" width="168" height="68" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="t" x="950" y="84">Validator</text>
+    <text class="s" x="950" y="104">judges each criterion</text>
+
+    <!-- outcomes -->
+    <g>
+      <rect x="100" y="270" width="176" height="150" rx="10" fill="#fff" stroke="#c9ced8"/>
+      <text class="cap" x="124" y="294" style="fill:#d9480f">HAS QUESTIONS</text>
+      <text class="s" x="124" y="318">builds what it can,</text>
+      <text class="s" x="124" y="336">asks all of them in</text>
+      <text class="s" x="124" y="354">one issue comment</text>
+      <text class="s" x="124" y="378">draft PR</text>
+      <text class="s" x="124" y="396">factory:needs-feedback</text>
+
+      <rect x="286" y="270" width="150" height="150" rx="10" fill="#fff" stroke="#c9ced8"/>
+      <text class="cap" x="300" y="294" style="fill:#5b6475">BOX PROBLEM</text>
+      <text class="s" x="300" y="318">a crash, a busy port</text>
+      <text class="s" x="300" y="342">comment with the</text>
+      <text class="s" x="300" y="360">error, labels</text>
+      <text class="s" x="300" y="378">removed</text>
+
+      <rect x="480" y="270" width="160" height="150" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+      <text class="cap" x="494" y="294" style="fill:#2f855a">PASSES</text>
+      <text class="s" x="494" y="318">PR ready for review,</text>
+      <text class="s" x="494" y="336">in picnic's template</text>
+      <text class="s" x="494" y="360">"Decisions" and</text>
+      <text class="s" x="494" y="378">"Not checked" listed</text>
+
+      <rect x="708" y="270" width="160" height="150" rx="10" fill="#fff" stroke="#c9ced8"/>
+      <text class="cap" x="722" y="294" style="fill:#c92a2a">ROUNDS RUN OUT</text>
+      <text class="s" x="722" y="318">draft PR listing</text>
+      <text class="s" x="722" y="336">what still fails</text>
+      <text class="s" x="722" y="360">re-add the label</text>
+      <text class="s" x="722" y="378">to send it back</text>
+
+      <rect x="936" y="270" width="160" height="150" rx="10" fill="#fff0e6" stroke="#e8590c" stroke-width="1.6"/>
+      <text class="cap" x="950" y="294" style="fill:#e8590c">CLOUDFLARE</text>
+      <text class="s" x="950" y="318">every PR gets a</text>
+      <text class="s" x="950" y="336">preview link</text>
+      <text class="s" x="950" y="360">a person opens it</text>
+      <text class="s" x="950" y="378">on a real phone</text>
+    </g>
+
+    <!-- human loop back -->
+    <path d="M190 420 V470 H40 V128" fill="none" stroke="#d9480f" stroke-width="1.6" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+    <text class="lbl" x="56" y="490" style="fill:#d9480f">a person answers, and the issue goes back to ready-for-agent on the same branch</text>
+
+    <rect x="560" y="460" width="536" height="80" rx="10" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text class="t" x="576" y="488">Why a validator as well as the tests?</text>
+    <text class="s" x="576" y="510">The coder writes picnic's e2e test itself, so a green test proves little.</text>
+    <text class="s" x="576" y="528">A second agent opens the app and checks each criterion. It can't edit code.</text>
+  </svg>
+  <div class="foot"><span>src/runner.ts · src/build/</span><span>2 / 4</span></div>
+</section>
+
+<!-- ============ 3. REVIEW LOOP ============ -->
+<section class="slide">
+  <h1>Reviewing every pull request</h1>
+  <p class="sub">This loop runs on each open PR on picnic that is not a draft, people's PRs included, once for each new commit or teammate comment.</p>
+  <svg viewBox="0 0 1184 560">
+    <rect x="20" y="70" width="190" height="80" rx="10" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
+    <text class="t" x="36" y="98">New PR or commit</text>
+    <text class="s" x="36" y="118">a teammate's comment, or</text>
+    <text class="s" x="36" y="136">the factory:review label</text>
+
+    <rect x="266" y="70" width="194" height="80" rx="10" fill="#f2eafc" stroke="#7a3fc4" stroke-width="1.6"/>
+    <text class="t" x="282" y="98">Reviewer</text>
+    <text class="s" x="282" y="118">fresh agent, read-only</text>
+    <text class="s" x="282" y="136">picnic's code-review skill</text>
+
+    <rect x="526" y="60" width="194" height="100" rx="10" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="542" y="88">One PR comment</text>
+    <text class="s" x="542" y="110">summary</text>
+    <text class="s" x="542" y="128">major findings</text>
+    <text class="s" x="542" y="146">minor findings (folded)</text>
+
+    <rect x="794" y="66" width="300" height="52" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text class="t" x="810" y="90">No major findings</text>
+    <text class="s" x="810" y="108">done: a person reviews and merges</text>
+
+    <rect x="794" y="196" width="210" height="96" rx="10" fill="#f2eafc" stroke="#7a3fc4" stroke-width="1.6"/>
+    <text class="cap" x="810" y="218" style="fill:#7a3fc4">THE FACTORY'S OWN PR</text>
+    <text class="t" x="810" y="242">Fixer</text>
+    <text class="s" x="810" y="262">fresh, majors only:</text>
+    <text class="s" x="810" y="280">fixed / disputed / blocked</text>
+    <rect x="1046" y="213" width="130" height="62" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="t" x="1060" y="239">Checks</text>
+    <text class="s" x="1060" y="259">then push</text>
+
+    <rect x="794" y="330" width="300" height="78" rx="10" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <text class="t" x="810" y="356">A person's PR, or 3 fixes done</text>
+    <text class="s" x="810" y="376">findings only; a person takes over.</text>
+    <text class="s" x="810" y="394">It never pushes to a person's branch.</text>
+
+    <rect x="56" y="196" width="664" height="244" rx="12" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text class="t" x="76" y="228">What counts as major</text>
+    <text class="s" x="76" y="254">A missed requirement, scenario or criterion · a bug or lost data · a picnic</text>
+    <text class="s" x="76" y="274">rule that matters (package boundaries, strict TypeScript, a required test</text>
+    <text class="s" x="76" y="294">missing, unrequested behaviour) · a security or privacy problem.</text>
+    <text class="s" x="76" y="314">Everything else is minor. When in doubt, minor.</text>
+    <text class="t" x="76" y="352">Teammates drive it too</text>
+    <text class="s" x="76" y="378">The reviewer and the fixer read every review and comment people leave.</text>
+    <text class="s" x="76" y="398">A teammate's request that the code doesn't meet yet counts as major,</text>
+    <text class="s" x="76" y="418">so the fixer acts on it. The fixer also rewrites the PR description.</text>
+
+    <g fill="none" stroke="#6b7485" stroke-width="1.6">
+      <path d="M210 110 H262" marker-end="url(#a)"/>
+      <path d="M460 110 H522" marker-end="url(#a)"/>
+      <path d="M720 92 H790" marker-end="url(#a)"/>
+      <path d="M720 130 H756 V244 H790" marker-end="url(#a)"/>
+      <path d="M720 146 H740 V369 H790" marker-end="url(#a)"/>
+      <path d="M1004 244 H1042" marker-end="url(#a)"/>
+      <path d="M1111 275 V472 H36 V154" marker-end="url(#a)" stroke="#7a3fc4" stroke-dasharray="5 4"/>
+    </g>
+    <text class="lbl" x="420" y="494" style="fill:#7a3fc4">the fixer's push is a new commit, so the PR is reviewed again (at most 3 fix rounds)</text>
+  </svg>
+  <div class="foot"><span>src/review/ · state is kept in hidden markers in PR comments</span><span>3 / 4</span></div>
+</section>
+
+<!-- ============ 4. PEOPLE, CEO, DASHBOARD ============ -->
+<section class="slide">
+  <h1>Who watches what</h1>
+  <p class="sub">The agents do the building. People decide what gets built and what gets merged.</p>
+  <div class="cols" style="grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
+    <div class="card" style="background:#fff1e8;border-color:#d9480f">
+      <h2 style="color:#d9480f">People</h2>
+      <ul>
+        <li>Write the requirements in OpenSpec and slice them into issues</li>
+        <li>Add <code>ready-for-agent</code></li>
+        <li>Answer the coder's questions in the issue</li>
+        <li>Review the PR and comment; the loop acts on it</li>
+        <li>Open the Cloudflare preview on a real phone</li>
+        <li><b>Merge.</b> The factory never does.</li>
+        <li>Turn the factory on and off</li>
+        <li>Approve any CEO change that touches safety</li>
+      </ul>
+    </div>
+    <div class="card" style="background:#fdf4e3;border-color:#b7791f">
+      <h2 style="color:#b7791f">CEO agent <span class="pill" style="background:#fff;color:#b7791f">PR #5</span></h2>
+      <ul>
+        <li>Watches the factory: checks every 15 min, and 30 s after each job</li>
+        <li>Calls a model only if something new happened</li>
+        <li>Verdict: <b>healthy</b>, <b>watch</b> or <b>intervene</b></li>
+        <li>Fixes the <i>factory's</i> code, never picnic's: one problem per change, at most one change an hour</li>
+        <li>tsc and vitest must pass, or it reverts</li>
+        <li>Safety changes become a patch for a person to review</li>
+      </ul>
+    </div>
+    <div class="card" style="background:#e6f4ec;border-color:#2f855a">
+      <h2 style="color:#2f855a">Dashboard</h2>
+      <ul>
+        <li><code>npm run watch</code> in a terminal, or <code>:4870</code> in a browser</li>
+        <li>Off / idle / working, and the switch</li>
+        <li>The current job: step, round, time, a live feed</li>
+        <li>Every agent: role, context bar, turns, cost</li>
+        <li>The team's other Claude sessions on the box</li>
+        <li>The queue, finished jobs, the CEO's last verdict</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Full detail: FACTORY.md</span><span>4 / 4</span></div>
+</section>
+
+</div>
+
+<div class="nav"><button id="prev" aria-label="Previous slide">←</button><button id="next" aria-label="Next slide">→</button></div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1), 10) || 1) - 1));
+  function fit() {
+    const s = Math.min(innerWidth / 1320, innerHeight / 760);
+    slides.forEach(el => el.style.transform = `scale(${s})`);
+  }
+  function show(n) {
+    i = (n + slides.length) % slides.length;
+    slides.forEach((el, k) => el.classList.toggle('active', k === i));
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+  });
+  document.getElementById('prev').onclick = () => show(i - 1);
+  document.getElementById('next').onclick = () => show(i + 1);
+  addEventListener('resize', fit);
+  fit(); show(i);
+</script>
+</body>
+</html>
