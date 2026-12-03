@@ -3,6 +3,8 @@
 // Lifecycle of an issue on the product repo:
 //   ready-for-agent         -> a human says "build this"; the factory may pick it up
 //                              once every issue blocking it is closed
+//   + blocked               -> ready, but an issue blocking it is still open; the factory
+//                              adds it and takes it off again once the blockers close
 //   factory:in-progress     -> the factory claimed it (stops a second pickup)
 //   factory:needs-feedback  -> the factory asked a question in a comment and is waiting
 //   (a human replies)       -> back to ready-for-agent
@@ -21,6 +23,7 @@ export const LABELS = {
   needsFeedback: { name: 'factory:needs-feedback', color: 'd93f0b', description: 'The factory asked a question; reply in a comment' },
   reviewAgain: { name: 'factory:review', color: '1d76db', description: 'Ask the factory to review this PR again' },
   changesRequested: { name: 'factory:changes-requested', color: 'b60205', description: 'The factory review found major problems that are not fixed yet' },
+  blocked: { name: 'blocked', color: 'b4a7d6', description: 'Waits for an issue that blocks it to close' },
 } as const;
 
 /** Labels the reviewer may add, from picnic's docs/agents/issue-tracker.md. merge:hold stays a maintainer's call. */
@@ -184,7 +187,7 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
   return {
     async ensureLabels() {
       // Only the factory's own labels; ready-for-agent belongs to picnic and is left alone.
-      for (const l of [LABELS.inProgress, LABELS.needsFeedback, LABELS.reviewAgain, LABELS.changesRequested]) {
+      for (const l of [LABELS.inProgress, LABELS.needsFeedback, LABELS.reviewAgain, LABELS.changesRequested, LABELS.blocked]) {
         await gh(['label', 'create', l.name, '-R', repo, '--color', l.color, '--description', l.description, '--force']);
       }
     },
@@ -199,7 +202,12 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
       const ready: Issue[] = [];
       for (const issue of await listByLabel(LABELS.ready.name)) {
         const open = await gh(['api', `repos/${repo}/issues/${issue.number}`, '--jq', '.issue_dependencies_summary.blocked_by // 0']);
-        if (Number(open.trim()) === 0) ready.push(issue);
+        const blocked = Number(open.trim()) > 0;
+        // Keep the `blocked` label in step with the blockers, so people can see why an issue waits.
+        const labelled = issue.labels.includes(LABELS.blocked.name);
+        if (blocked && !labelled) await gh(['issue', 'edit', String(issue.number), '-R', repo, '--add-label', LABELS.blocked.name]);
+        if (!blocked && labelled) await gh(['issue', 'edit', String(issue.number), '-R', repo, '--remove-label', LABELS.blocked.name]);
+        if (!blocked) ready.push(issue);
       }
       return ready;
     },

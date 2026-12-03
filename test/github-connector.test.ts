@@ -55,6 +55,21 @@ describe('GitHub issues connector', () => {
     expect(ready.map((i) => i.number)).toEqual([5]);
   });
 
+  it('labels ready issues blocked while a blocker is open, and unlabels them after', async () => {
+    const raw = (n: number, labels: string[]) => ({ number: n, title: `t${n}`, body: '', url: `u${n}`, labels: labels.map((name) => ({ name })) });
+    const { gh, calls } = fakeGh((args) => {
+      if (args[1] === 'list') return JSON.stringify([raw(5, ['ready-for-agent', 'blocked']), raw(6, ['ready-for-agent']), raw(7, ['ready-for-agent', 'blocked']), raw(8, ['ready-for-agent'])]);
+      if (args[0] === 'api') return /\/(6|7)$/.test(args[1]!) ? '1\n' : '0\n';
+      return '';
+    });
+    const ready = await createGitHubIssues({ repo: 'o/r', gh }).listReady();
+    expect(ready.map((i) => i.number)).toEqual([5, 8]);
+    expect(calls.filter((c) => c[1] === 'edit')).toEqual([
+      ['issue', 'edit', '5', '-R', 'o/r', '--remove-label', 'blocked'],
+      ['issue', 'edit', '6', '-R', 'o/r', '--add-label', 'blocked'],
+    ]);
+  });
+
   it('does not count bot comments (like a deploy status) or its own as feedback', async () => {
     const { gh } = fakeGh((args) => {
       if (args[0] === 'pr') return JSON.stringify({ reviews: [{ author: { login: 'jrans' }, body: 'Use the Popover', state: 'COMMENTED', submittedAt: '2026-12-02T17:02:50Z' }] });
