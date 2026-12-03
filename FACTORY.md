@@ -18,7 +18,8 @@ People review and merge. The factory never merges.
 
 ```
  a person adds ready-for-agent
-        │   (the factory only takes issues whose blockers are all closed)
+        │   (the factory only takes issues whose blockers are all closed;
+        │    until then it labels them `blocked`, and takes the label off after)
         ▼
  factory:in-progress ──► coder ──► picnic's checks ──► browser validator
         │                  ▲              │ fail              │ fail
@@ -36,7 +37,7 @@ People review and merge. The factory never merges.
         └─ crash or box problem ► comment with the error, labels removed
 ```
 
-`ready-for-agent` is picnic's own label. The factory adds `factory:in-progress` and `factory:needs-feedback`.
+`ready-for-agent` is picnic's own label. The factory adds `factory:in-progress`, `factory:needs-feedback` and `blocked`.
 Each issue gets the branch `factory/issue-<n>`. When an issue comes back after feedback or a failed run, the factory continues on that branch, and the coder reads the whole discussion on the issue.
 
 ## One round
