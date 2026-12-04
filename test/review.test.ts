@@ -28,8 +28,10 @@ const ok: ChecksOutcome = { ok: true, results: [] };
 const bad: ChecksOutcome = { ok: false, results: [{ name: 'pnpm check', ok: false, output: 'lint error' }] };
 const ours = (body: string): Comment => ({ author: 'foundersone', body: `${FACTORY_MARKER}\n${body}`, createdAt: 't' });
 
-function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullRequest; comments?: Comment[]; feedback?: Feedback[] }) {
+function harness(o: { review: Omit<Review, 'labels'> & { labels?: Review['labels'] }; checks?: ChecksOutcome[]; target?: PullRequest; comments?: Comment[]; feedback?: Feedback[] }) {
   const events: string[] = [];
+  const reviews: { event: string; lines: number }[] = [];
+  const labelled: string[] = [];
   const fixerPrompts: { prompt: string; sessionId?: string }[] = [];
   const target = o.target ?? pr();
   const github = {
@@ -38,6 +40,14 @@ function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullReq
     getPrFeedback: async () => o.feedback ?? [],
     getIssue: async (n: number) => ({ number: n, title: 'Issue', body: 'Spec: openspec/changes/x/', url: '', labels: [] }),
     commentPr: async (n: number, body: string) => void events.push(`comment ${n}: ${body.split('\n')[1]}`),
+    submitReview: async (r: { pr: number; event: string; body: string; lineComments?: unknown[] }) => {
+      events.push(`comment ${r.pr}: ${r.body.split('\n')[1]}`);
+      reviews.push({ event: r.event, lines: r.lineComments?.length ?? 0 });
+      return r.event;
+    },
+    dismissOwnChangeRequests: async () => 0,
+    addLabels: async (n: number, ls: string[]) => void (ls.length && labelled.push(`${n}+${ls.join(',')}`)),
+    removeLabels: async (n: number, ls: string[]) => void labelled.push(`${n}-${ls.join(',')}`),
     markPrDraft: async (n: number) => void events.push(`draft ${n}`),
     setPrBody: async (n: number, body: string) => void events.push(`body ${n}: ${body.split('\n')[0]} | ${body.includes('Issue: Closes #5') ? 'closes #5' : 'NO CLOSES'}`),
     clearReviewRequest: async (n: number) => void events.push(`clear ${n}`),
@@ -61,14 +71,14 @@ function harness(o: { review: Review; checks?: ChecksOutcome[]; target?: PullReq
   const deps: ReviewDeps = {
     github,
     workspace,
-    reviewer: { review: async () => o.review },
+    reviewer: { review: async () => ({ labels: [], ...o.review }) },
     fixer,
     checks: async () => checks.shift() ?? ok,
     maxFixRounds: 3,
     runsDir: mkdtempSync(join(tmpdir(), 'review-test-')),
     log: () => {},
   };
-  return { deps, events, fixerPrompts, github, target };
+  return { deps, events, fixerPrompts, github, target, reviews, labelled };
 }
 
 const signal = new AbortController().signal;
@@ -153,6 +163,27 @@ describe('review loop', () => {
   });
 });
 
+describe('formal review and labels', () => {
+  it('requests changes with line comments and labels for major findings', async () => {
+    const h = harness({ review: { summary: '', findings: [finding('major', 'Reads storage without the schema.'), finding('minor', 'Rename x.')], labels: [{ label: 'review:schema', target: 'pr', reason: 'adds the 1.0 saved shape' }, { label: 'needs-human:peer-review', target: 'issue', reason: 'a teammate must check the runbook' }] } });
+    await reviewPr(h.target, readHistory([]), h.deps, signal);
+    expect(h.reviews[0]).toEqual({ event: 'REQUEST_CHANGES', lines: 1 });
+    expect(h.labelled).toEqual(['20+factory:changes-requested', '20+review:schema', '5+needs-human:peer-review']);
+  });
+
+  it('clears the change request when nothing major is left', async () => {
+    const h = harness({ review: { summary: 'Good.', findings: [] }, target: pr({ labels: ['factory:changes-requested'] }) });
+    await reviewPr(h.target, readHistory([]), h.deps, signal);
+    expect(h.reviews[0]).toEqual({ event: 'COMMENT', lines: 0 });
+    expect(h.labelled).toEqual(['20-factory:changes-requested']);
+  });
+
+  it('only keeps labels from picnic vocabulary, and never merge:hold', () => {
+    const r = checkReview({ summary: '', findings: [], labels: [{ label: 'merge:hold', reason: 'x' }, { label: 'review:dependency', reason: 'shadcn' }, { label: 'needs-human:rollback', reason: 'y' }] });
+    expect(r.labels).toEqual([{ label: 'review:dependency', reason: 'shadcn', target: 'pr' }, { label: 'needs-human:rollback', reason: 'y', target: 'issue' }]);
+  });
+});
+
 describe("teammates' feedback", () => {
   const jack: Feedback = { kind: 'review', author: 'jrans', state: 'COMMENTED', createdAt: '2026-12-02T17:02:50Z', body: 'Please use the shadcn Popover for the app menu.' };
 
@@ -211,7 +242,7 @@ describe('prompts and comments', () => {
   });
 
   it('review comment folds minor findings away', () => {
-    const c = reviewComment({ review: { summary: 'S.', findings: [finding('minor', 'Rename.')] }, sha: 'abcdef123', round: 1, fixing: false, capReached: false, factoryPr: true });
+    const c = reviewComment({ review: { summary: 'S.', findings: [finding('minor', 'Rename.')], labels: [] }, sha: 'abcdef123', round: 1, fixing: false, capReached: false, factoryPr: true });
     expect(c).toContain('**No major findings.**');
     expect(c).toContain('<details><summary>Minor (1): not acted on</summary>');
   });

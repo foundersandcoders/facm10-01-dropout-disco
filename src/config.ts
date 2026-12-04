@@ -76,6 +76,17 @@ export const FACTORY_ENV_KEYS = [
   'CONTEXT_WINDOW',
   'GH_TOKEN',
   'GITHUB_TOKEN',
+  // The CEO agent's settings (src/ceo/config.ts) and the supervisor's marker.
+  'CEO_MODE',
+  'CEO_INTERVAL_MS',
+  'CEO_POLL_MS',
+  'CEO_SETTLE_MS',
+  'CEO_MIN_CHANGE_INTERVAL_MS',
+  'CEO_TIMEOUT_MS',
+  'CEO_CHECKS_TIMEOUT_MS',
+  'CEO_MODEL',
+  'CEO_GIT_AUTHOR',
+  'FACTORY_SUPERVISED',
 ] as const;
 
 /** Loads `.env` from the current directory into process.env, if present. Existing vars win. */

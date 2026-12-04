@@ -82,6 +82,9 @@ export function reviewComment(o: { review: Review; sha: string; round: number; f
   } else {
     lines.push('**No major findings.**', '');
   }
+  if (o.review.labels.length > 0) {
+    lines.push('**Labels**', ...o.review.labels.map((l) => `- \`${l.label}\`${l.target === 'issue' ? ' (on the issue)' : ''}: ${l.reason}`), '');
+  }
   if (minors.length > 0) {
     lines.push(`<details><summary>Minor (${minors.length}): not acted on</summary>`, '', ...minors.map((f) => `- ${formatFinding(f, 0).replace(/^0\. /, '')}`), '', '</details>');
   }
@@ -124,6 +127,34 @@ export interface ReviewDeps {
   /** Told when each step starts and where the run is saved, for the dashboard. */
   onPhase?: (phase: Phase, round: number) => void;
   onRunDir?: (dir: string) => void;
+}
+
+/**
+ * Posts the review as a formal GitHub review, not a comment:
+ * - major findings: "Request changes", with a line comment on each one GitHub allows, and
+ *   the factory:changes-requested label (the only signal on the factory's own PRs, where
+ *   GitHub does not allow the author to request changes);
+ * - none: a plain review, the factory's earlier change requests dismissed, the label removed;
+ * - picnic's review:* gates on the PR and needs-human:* on the issue, as the reviewer picked.
+ */
+export async function publishReview(github: GitHubIssues, pr: PullRequest, issueNumber: number | null, review: Review, body: string, log: Logger): Promise<void> {
+  const majors = review.findings.filter((f) => f.severity === 'major');
+  const lineComments = majors
+    .filter((f) => f.line !== null && f.file)
+    .map((f) => ({ path: f.file, line: f.line!, body: `**Major:** ${f.problem}\n\n**Why:** ${f.why}\n\n**Fix:** ${f.fix}` }));
+  const used = await github.submitReview({ pr: pr.number, event: majors.length > 0 ? 'REQUEST_CHANGES' : 'COMMENT', body, lineComments });
+  if (majors.length > 0) {
+    await github.addLabels(pr.number, [LABELS.changesRequested.name]);
+  } else {
+    const dismissed = await github.dismissOwnChangeRequests(pr.number, 'The factory re-reviewed this PR and found no major problems.');
+    if (pr.labels.includes(LABELS.changesRequested.name)) await github.removeLabels(pr.number, [LABELS.changesRequested.name]);
+    if (dismissed > 0) log(`PR #${pr.number}: dismissed ${dismissed} earlier change request(s)`);
+  }
+  const prLabels = review.labels.filter((l) => l.target === 'pr' && !pr.labels.includes(l.label)).map((l) => l.label);
+  await github.addLabels(pr.number, prLabels);
+  const issueLabels = review.labels.filter((l) => l.target === 'issue').map((l) => l.label);
+  if (issueNumber !== null) await github.addLabels(issueNumber, issueLabels);
+  log(`PR #${pr.number}: posted a ${used === 'REQUEST_CHANGES' ? '"request changes"' : 'comment'} review${prLabels.length + issueLabels.length ? `; labels ${[...prLabels, ...issueLabels.map((l) => `${l} on #${issueNumber}`)].join(', ')}` : ''}`);
 }
 
 /** Open, non-draft PRs whose head commit has not been reviewed yet, with their history. */
@@ -175,7 +206,7 @@ export async function reviewPr(pr: PullRequest, history: ReviewHistory, d: Revie
   const majors = review.findings.filter((f) => f.severity === 'major');
   const capReached = history.fixes >= d.maxFixRounds && !requested;
   const fixing = majors.length > 0 && factoryPr && !capReached && !history.blocked;
-  await d.github.commentPr(pr.number, reviewComment({ review, sha: pr.headRefOid, round, fixing, capReached, factoryPr, blocked: history.blocked }));
+  await publishReview(d.github, pr, issueNumber, review, reviewComment({ review, sha: pr.headRefOid, round, fixing, capReached, factoryPr, blocked: history.blocked }), d.log);
   d.log(`PR #${pr.number}: ${majors.length} major, ${review.findings.length - majors.length} minor${fixing ? '; fixing' : ''}`);
   if (!fixing) return;
 

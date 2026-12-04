@@ -77,6 +77,12 @@ table.agents tr.ended td { color: var(--muted); }
 .alert { border-radius: 8px; padding: 10px 14px; font-size: 14px; margin-top: 8px; }
 .alert.block { background: var(--bad-soft); color: var(--bad); }
 .alert.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.healthy { color: var(--accent); background: var(--accent-soft); }
+.pill.watch { color: var(--warn); background: var(--warn-soft); }
+.pill.intervene { color: var(--bad); background: var(--bad-soft); }
+.ceo-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.ceo-line { font-size: 14px; margin-top: 6px; }
+.ceo-line code { font-family: var(--mono); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -91,6 +97,11 @@ table.agents tr.ended td { color: var(--muted); }
   <div id="current"></div>
   <div class="note" id="scope"></div>
   <div id="alerts"></div>
+
+  <section class="panel" id="ceo-panel">
+    <h2>CEO</h2>
+    <div id="ceo"><div class="empty">Loading…</div></div>
+  </section>
 
   <section class="panel">
     <h2>Now</h2>
@@ -207,7 +218,27 @@ function render(s) {
           '</td><td class="num">' + dur(b.elapsedMs) + '</td><td>' + (idle == null ? '?' : idle < 60000 ? 'now' : dur(idle) + ' ago') + '</td><td>' + bar(b.contextTokens, b.contextWindow) + '</td></tr>'; }).join('') + '</table>'
     : '<div class="empty">None.</div>';
 
+  renderCeo(s.ceo);
+
   $('events').innerHTML = s.events.length ? s.events.slice().reverse().map((e) => '<div><time>' + time(e.at) + '</time>' + esc(e.text) + '</div>').join('') : '<div class="empty">No events yet.</div>';
+}
+
+const OUTCOME = { committed: 'committed', 'reverted-checks': 'reverted (checks failed)', 'reverted-forbidden': 'reverted (forbidden file)', 'held-sensitive': 'held for a person (safety lines)',
+  'held-rate-limit': 'held (one change per hour)', 'held-observe': 'proposed only', 'reverted-unasked': 'reverted (not asked for)', 'no-files': 'no files changed' };
+function renderCeo(c) {
+  const el = $('ceo');
+  if (!c) { el.innerHTML = '<div class="empty">The CEO has not looked yet. Start it with the factory: <code>npm run supervise</code> (or <code>npm run ceo</code> on its own).</div>'; return; }
+  const v = c.verdict || 'none';
+  let h = '<div class="ceo-head"><span class="pill ' + esc(v) + (c.verdict ? '' : ' off') + '">' + esc(c.verdict ? c.verdict[0].toUpperCase() + c.verdict.slice(1) : 'No verdict') + '</span>'
+    + '<span class="note">' + (c.lastLookAt ? 'last look ' + ago(c.lastLookAt) : 'no look yet') + (c.lastCheckAt ? ' · checked ' + ago(c.lastCheckAt) : '') + '</span>'
+    + (c.majors ? '<span class="err">' + c.majors + ' major</span>' : '') + '</div>';
+  if (c.summary) h += '<div>' + esc(c.summary) + '</div>';
+  if (c.restartPending) h += '<div class="alert warn">Restart pending, when the factory is idle: ' + esc(c.restartPending.reason) + (c.restartPending.commit ? ' <code>' + esc(c.restartPending.commit.slice(0, 7)) + '</code>' : '') + '</div>';
+  if (c.lastChange) h += '<div class="ceo-line"><span class="note">Last change ' + ago(c.lastChange.at) + ':</span> <b' + (c.lastChange.outcome === 'committed' ? '' : ' style="color:var(--warn)"') + '>' + esc(OUTCOME[c.lastChange.outcome] || c.lastChange.outcome) + '</b>'
+    + (c.lastChange.commit ? ' <code>' + esc(c.lastChange.commit.slice(0, 7)) + '</code>' : '') + ' ' + esc(c.lastChange.problem) + '</div>';
+  if (c.switchedOff) h += '<div class="alert block">Switched the factory off ' + ago(c.switchedOff.at) + ': ' + esc(c.switchedOff.reason) + '</div>';
+  if (c.lastError) h += '<div class="ceo-line err">Last look failed: ' + esc(c.lastError) + '</div>';
+  el.innerHTML = h;
 }
 
 async function poll() {
