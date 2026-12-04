@@ -11,10 +11,10 @@ function fakeGh(responses: (args: string[]) => string) {
 }
 
 describe('GitHub issues connector', () => {
-  it('claims by swapping ready for in-progress', async () => {
+  it('claims by swapping ready for in-progress and assigning itself', async () => {
     const { gh, calls } = fakeGh(() => '');
     await createGitHubIssues({ repo: 'o/r', gh }).claim(4);
-    expect(calls[0]).toEqual(['issue', 'edit', '4', '-R', 'o/r', '--add-label', 'factory:in-progress', '--remove-label', 'ready-for-agent']);
+    expect(calls[0]).toEqual(['issue', 'edit', '4', '-R', 'o/r', '--add-label', 'factory:in-progress', '--remove-label', 'ready-for-agent', '--add-assignee', '@me']);
   });
 
   it('asks for feedback with a marked comment and the needs-feedback label', async () => {

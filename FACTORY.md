@@ -68,6 +68,10 @@ It is driven by pull requests, not issues. It runs on every open PR on picnic th
 - **Reviewer** ([reviewer](src/review/reviewer.ts)): follows picnic's own `.agents/skills/code-review` skill, on its two axes: Standards (picnic's documented rules plus its smell baseline) and Spec (the issue the PR closes, and its OpenSpec change). It sees the earlier rounds on the PR, so it can check fixes and accept good disputes. It never sees the coder's own account of the work.
 - **Major** means: a requirement, scenario or criterion missed; a bug or lost data; a broken rule from picnic's docs that matters (package boundaries, validation at the boundary, strict TypeScript, mocking Picnic's own modules, a required test missing, unrequested behaviour); or a security or privacy problem. Everything else is minor. When in doubt, minor.
 - **Fixer** ([fixer](src/review/fixer.ts)): starts fresh each round and gets only the major findings. It fixes exactly those, or disputes one with a reason instead of changing code.
+- **What teammates say on a PR drives the loop.** The reviewer and the fixer read every review, line comment and comment people leave on the PR. A teammate's request that the code does not meet yet is a major finding, so the fixer acts on it. A new comment or review from a person queues a fresh review, even with no new commit.
+- To ask for another review without a new commit, add the `factory:review` label to the PR. The factory removes it when the review starts.
+- **The fixer's last task is the PR description.** Picnic squashes, so the description becomes the commit message on main. The fixer rewrites it to describe the whole PR as it is after the fix (dropping steps already done, adding what changed), and the factory puts it on the PR in picnic's template. People's PRs are never touched.
+- The fixer answers each finding with fixed, disputed (it thinks the finding is wrong, with a reason) or blocked (right, but a command it needed was refused). A blocked fix stops the loop: that is a factory problem, and a person takes over.
 - The loop keeps its state in hidden markers in the factory's PR comments: which commits were reviewed and how many fix rounds ran.
 - The behaviour validator does not run again after a fix. Picnic's checks, including the e2e test, do.
 
@@ -94,6 +98,10 @@ src/
     loop.ts          review → fix → review, per PR, with its state in PR comments
     reviewer.ts      reviewer prompt and report (major/minor findings)
     fixer.ts         fixer prompt and report (fixed/disputed)
+  status.ts          what the factory is doing now, and the on/off switch
+  dashboard/         the dashboard page and its small server
+scripts/watch.ts     the dashboard in the terminal (npm run watch)
+scripts/demo/        npm run demo: the dashboard with pretend agents
 scripts/doctor.ts    checks the box can run the factory, without calling a model
 ```
 
@@ -102,17 +110,48 @@ Each run writes every prompt and report to `$FACTORY_WORK_DIR/runs/issue-<n>-<ti
 
 ## Running it
 
+It runs in this container, in a tmux session called `factory`. `FACTORY_WORK_DIR` (default `~/factory-work`) holds the clone of picnic, the agents' home, the run logs, `factory.log` and the on/off switch.
+Picnic needs Node 24. The box has Node 22, so Node 24 is installed in `~/.local/opt/node24` and put on the PATH for product commands only.
+
 ```
 npm ci
-cp .env.example .env      # set CODER_CLAUDE_CODE_OAUTH_TOKEN or CODER_ANTHROPIC_API_KEY
+cp .env.example .env      # agent credentials, CODER_SANDBOX, ONLY_ISSUES
 npm run doctor            # no model calls: Node 24, sandbox, picnic's checks, serving the build
-npm run once              # one pass: take one issue, then exit
-npm start                 # keep going
+tmux new-session -d -s factory 'npm start 2>&1 | tee -a ~/factory-work/factory.log'
+tmux attach -t factory    # watch the log; Ctrl-b d to leave it running
+npm run once              # alternatively: one tick, even when switched off, then exit
 npm run issues -- ready   # what the factory would take next
 ```
 
-It runs in this container. `FACTORY_WORK_DIR` (default `~/factory-work`) holds the clone of picnic, the agents' home and the run logs.
-Picnic needs Node 24. The box has Node 22, so Node 24 is installed in `~/.local/opt/node24` and put on the PATH for product commands only.
+### Switching it on
+
+The factory always starts **off**. Off, it still watches the queue, but it starts nothing.
+Turn it on and off from the dashboard. The switch survives restarts. Turning it off lets the current job finish.
+It cannot be turned on while something blocks it, such as missing agent credentials; the dashboard says what.
+
+`ONLY_ISSUES=4` (or `4,5`) limits the factory to those issues and their PRs. Use it for the first runs: eight issues are already `ready-for-agent`, and without it the factory works through all of them.
+
+### Dashboard
+
+In a terminal on the box (the easy way over SSH):
+
+```
+cd <this repo> && npm run watch      # o: turn on/off (asks first), q: quit
+```
+
+In a browser: `http://127.0.0.1:4870` (`DASHBOARD_PORT`). To see it with pretend work, no model and no GitHub: `npm run demo`, then `DASHBOARD_PORT=4871 npm run watch`. Both show:
+
+- whether the factory is off, on and idle, or working, and the switch;
+- the job now: the issue or PR, its step (coder, checks, validator; or reviewer, fixer, checks), the round, how long it has taken, and a live feed of what the agent is doing (files read and edited, commands, browser actions);
+- **agents**: every Claude Code run of the factory's, colour-coded by role (coder, validator, reviewer, fixer), with PID, project, model, elapsed time, a context bar (green, amber from 50%, red from 80%), turns, tool calls, cost and its last action;
+- **this box**: every other Claude Code session in the container (the team's agents too), with PID, folder, model, elapsed time, when it was last active, and its context, read from its transcript;
+- the queue: ready issues, issues waiting for answers, PRs to review;
+- finished jobs with their outcome and link, and recent events.
+
+The web page listens on 127.0.0.1 inside the container, which has its own network, so an SSH tunnel to the host does not reach it. Use `npm run watch`, or VS Code's Ports panel if you are attached to the container.
+Do not set `DASHBOARD_HOST=0.0.0.0` on a network you do not trust: the switch has no login.
+
+Each agent's full event stream is saved next to its prompts and reports in the job's run folder, as `transcript-<step>-round-<n>.jsonl`.
 
 ## Safety
 

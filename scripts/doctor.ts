@@ -3,9 +3,9 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runChecks } from '../src/build/checks.js';
-import { productEnv, run } from '../src/build/proc.js';
+import { hasAgentCredentials, productEnv, run } from '../src/build/proc.js';
 import { serveStatic } from '../src/build/serve.js';
-import { DIST_DIR } from '../src/build/validator.js';
+import { DIST_DIR, ensureValidatorBrowser } from '../src/build/validator.js';
 import { loadConfig, loadDotEnv } from '../src/config.js';
 import { createWorkspace } from '../src/workspace.js';
 
@@ -21,9 +21,16 @@ const node = await run('node', ['--version'], { cwd: home, env, timeoutMs: 10_00
 say(node.code === 0 && Number(node.stdout.slice(1).split('.')[0]) >= 24, `product node: ${node.stdout.trim() || node.stderr.trim()}`);
 const claude = await run('claude', ['--version'], { cwd: home, env, timeoutMs: 30_000 });
 say(claude.code === 0, `claude CLI: ${claude.stdout.trim()}`);
-say(Boolean(process.env['CODER_ANTHROPIC_API_KEY'] || process.env['CODER_CLAUDE_CODE_OAUTH_TOKEN']), 'agent credentials (CODER_ANTHROPIC_API_KEY or CODER_CLAUDE_CODE_OAUTH_TOKEN)');
+say(hasAgentCredentials(), 'agent credentials (CLAUDE_CODE_OAUTH_TOKEN in the environment, or CODER_* in .env)');
 const userns = await run('unshare', ['-Ur', 'true'], { cwd: home, env, timeoutMs: 10_000 });
 say(config.sandbox === 'off' || userns.code === 0, `coder sandbox: ${config.sandbox}${userns.code === 0 ? '' : ' (user namespaces blocked here, so "required" cannot start)'}`);
+
+try {
+  await ensureValidatorBrowser(env, home, signal);
+  say(true, "validator browser (the browser tool's own WebKit)");
+} catch (err) {
+  say(false, `validator browser: ${err instanceof Error ? err.message : String(err)}`);
+}
 
 const repoDir = join(config.workDir, config.repo.split('/')[1]!);
 await createWorkspace({ repo: config.repo, dir: repoDir }).prepare('factory/doctor');

@@ -10,7 +10,9 @@
     "issues": "tsx connectors/github/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "doctor": "tsx scripts/doctor.ts"
+    "doctor": "tsx scripts/doctor.ts",
+    "watch": "tsx scripts/watch.ts",
+    "demo": "tsx scripts/demo/dashboard.ts"
   },
   "engines": {
     "node": ">=22"

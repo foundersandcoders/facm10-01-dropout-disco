@@ -20,6 +20,7 @@ export const LABELS = {
   ready: { name: 'ready-for-agent', color: '0e8a16', description: 'Ready for an agent to build' },
   inProgress: { name: 'factory:in-progress', color: 'fbca04', description: 'The factory is working on this' },
   needsFeedback: { name: 'factory:needs-feedback', color: 'd93f0b', description: 'The factory asked a question; reply in a comment' },
+  reviewAgain: { name: 'factory:review', color: '1d76db', description: 'Ask the factory to review this PR again' },
 } as const;
 
 export interface Issue {
@@ -45,6 +46,18 @@ export const runGh: GhRunner = async (args) => {
   return stdout;
 };
 
+/** One thing a person said on a PR. */
+export interface Feedback {
+  kind: 'review' | 'line' | 'comment';
+  author: string;
+  createdAt: string;
+  body: string;
+  /** Review state (APPROVED, CHANGES_REQUESTED, COMMENTED) for reviews; file and line for line comments. */
+  state?: string;
+  path?: string;
+  line?: number | null;
+}
+
 export interface PullRequest {
   number: number;
   title: string;
@@ -56,6 +69,7 @@ export interface PullRequest {
   headRefOid: string;
   baseRefName: string;
   isDraft: boolean;
+  labels: string[];
 }
 
 export interface GitHubIssues {
@@ -63,6 +77,8 @@ export interface GitHubIssues {
   createIssue(input: { title: string; body: string; labels?: string[] }): Promise<Issue>;
   /** Open `ready-for-agent` issues with no open blockers, lowest number first. */
   listReady(): Promise<Issue[]>;
+  /** Open issues waiting for answers (factory:needs-feedback). */
+  listWaiting(): Promise<Issue[]>;
   claim(issue: number): Promise<void>;
   askForFeedback(issue: number, question: string): Promise<void>;
   /** Issues waiting on feedback where a human has commented since the factory's last comment. Moves them back to ready. */
@@ -77,8 +93,13 @@ export interface GitHubIssues {
   /** Open pull requests, lowest number first. */
   listOpenPullRequests(): Promise<PullRequest[]>;
   getPrComments(pr: number): Promise<Comment[]>;
+  /** What people (not the factory) said on a PR: reviews, line comments and comments, oldest first. */
+  getPrFeedback(pr: number): Promise<Feedback[]>;
   commentPr(pr: number, body: string): Promise<void>;
   markPrDraft(pr: number): Promise<void>;
+  setPrBody(pr: number, body: string): Promise<void>;
+  /** Takes the factory:review label off, once the requested review has started. */
+  clearReviewRequest(pr: number): Promise<void>;
 }
 
 /** Marker the factory puts in its own comments, so it can tell them from human ones even when posting as a shared account. */
@@ -127,7 +148,7 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
   return {
     async ensureLabels() {
       // Only the factory's own labels; ready-for-agent belongs to picnic and is left alone.
-      for (const l of [LABELS.inProgress, LABELS.needsFeedback]) {
+      for (const l of [LABELS.inProgress, LABELS.needsFeedback, LABELS.reviewAgain]) {
         await gh(['label', 'create', l.name, '-R', repo, '--color', l.color, '--description', l.description, '--force']);
       }
     },
@@ -147,8 +168,11 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
       return ready;
     },
 
+    listWaiting: () => listByLabel(LABELS.needsFeedback.name),
+
     async claim(issue) {
-      await relabel(issue, LABELS.inProgress.name, [LABELS.ready.name]);
+      // Picnic's docs/agents/issue-tracker.md claims a ticket by assigning it.
+      await gh(['issue', 'edit', String(issue), '-R', repo, '--add-label', LABELS.inProgress.name, '--remove-label', LABELS.ready.name, '--add-assignee', '@me']);
     },
 
     async askForFeedback(issue, question) {
@@ -179,7 +203,7 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
     },
 
     async release(issue) {
-      await gh(['issue', 'edit', String(issue), '-R', repo, '--remove-label', LABELS.inProgress.name, '--remove-label', LABELS.needsFeedback.name]);
+      await gh(['issue', 'edit', String(issue), '-R', repo, '--remove-label', LABELS.inProgress.name, '--remove-label', LABELS.needsFeedback.name, '--remove-assignee', '@me']);
     },
 
     async upsertPullRequest({ branch, title, body, draft }) {
@@ -200,9 +224,11 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
     },
 
     async listOpenPullRequests() {
-      const out = await gh(['pr', 'list', '-R', repo, '--state', 'open', '--limit', '100', '--json', 'number,title,body,url,author,headRefName,headRefOid,baseRefName,isDraft']);
-      const raw = JSON.parse(out) as (Omit<PullRequest, 'author'> & { author: { login: string } | null })[];
-      return raw.map((p) => ({ ...p, body: p.body ?? '', author: p.author?.login ?? 'ghost' })).sort((a, b) => a.number - b.number);
+      const out = await gh(['pr', 'list', '-R', repo, '--state', 'open', '--limit', '100', '--json', 'number,title,body,url,author,headRefName,headRefOid,baseRefName,isDraft,labels']);
+      const raw = JSON.parse(out) as (Omit<PullRequest, 'author' | 'labels'> & { author: { login: string } | null; labels?: { name: string }[] })[];
+      return raw
+        .map((p) => ({ ...p, body: p.body ?? '', author: p.author?.login ?? 'ghost', labels: (p.labels ?? []).map((l) => l.name) }))
+        .sort((a, b) => a.number - b.number);
     },
 
     async getPrComments(pr) {
@@ -211,8 +237,36 @@ export function createGitHubIssues(opts: { repo: string; gh?: GhRunner }): GitHu
       return raw.comments.map((c) => ({ author: c.author?.login ?? 'ghost', body: c.body, createdAt: c.createdAt }));
     },
 
+    async getPrFeedback(pr) {
+      const view = JSON.parse(await gh(['pr', 'view', String(pr), '-R', repo, '--json', 'comments,reviews'])) as {
+        comments: { author: { login: string } | null; body: string; createdAt: string }[];
+        reviews: { author: { login: string } | null; body: string; state: string; submittedAt: string }[];
+      };
+      const lines = JSON.parse(await gh(['api', `repos/${repo}/pulls/${pr}/comments`, '--paginate'])) as {
+        user: { login: string } | null;
+        body: string;
+        path: string;
+        line: number | null;
+        created_at: string;
+      }[];
+      const out: Feedback[] = [
+        ...view.comments.filter((c) => !c.body.startsWith(FACTORY_MARKER)).map((c) => ({ kind: 'comment' as const, author: c.author?.login ?? 'ghost', createdAt: c.createdAt, body: c.body })),
+        ...view.reviews.filter((r) => r.body.trim() || r.state !== 'COMMENTED').map((r) => ({ kind: 'review' as const, author: r.author?.login ?? 'ghost', createdAt: r.submittedAt, body: r.body, state: r.state })),
+        ...lines.filter((l) => !l.body.startsWith(FACTORY_MARKER)).map((l) => ({ kind: 'line' as const, author: l.user?.login ?? 'ghost', createdAt: l.created_at, body: l.body, path: l.path, line: l.line })),
+      ];
+      return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    },
+
     async commentPr(pr, body) {
       await gh(['pr', 'comment', String(pr), '-R', repo, '--body', `${FACTORY_MARKER}\n${body}`]);
+    },
+
+    async clearReviewRequest(pr) {
+      await gh(['pr', 'edit', String(pr), '-R', repo, '--remove-label', LABELS.reviewAgain.name]);
+    },
+
+    async setPrBody(pr, body) {
+      await gh(['pr', 'edit', String(pr), '-R', repo, '--body', body]);
     },
 
     async markPrDraft(pr) {

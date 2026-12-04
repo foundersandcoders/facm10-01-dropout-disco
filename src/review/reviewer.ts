@@ -1,5 +1,5 @@
-import type { PullRequest } from '../../connectors/github/index.js';
-import { runAgent } from '../build/agent.js';
+import type { Feedback, PullRequest } from '../../connectors/github/index.js';
+import { runAgent, type WatchFactory } from '../build/agent.js';
 import type { WorkItem } from '../issue.js';
 
 /**
@@ -87,6 +87,19 @@ export interface ReviewInput {
   item: WorkItem | null;
   /** The factory's earlier review and fix comments on this PR, oldest first. */
   history: string[];
+  /** What people said on the PR: reviews, line comments, comments. */
+  feedback: Feedback[];
+}
+
+/** People's feedback as plain text for a prompt. */
+export function formatFeedback(feedback: Feedback[]): string {
+  return feedback
+    .map((f) => {
+      const where = f.kind === 'line' ? ` on ${f.path}${f.line ? `:${f.line}` : ''}` : '';
+      const what = f.kind === 'review' ? `review (${f.state})` : f.kind === 'line' ? 'line comment' : 'comment';
+      return `--- ${f.author}, ${what}${where}, ${f.createdAt}\n${f.body.trim()}`;
+    })
+    .join('\n\n');
 }
 
 export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): string {
@@ -99,6 +112,7 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
     'Follow the review in .agents/skills/code-review/SKILL.md: the Standards axis (every document on how code is written here, CODING_STANDARDS.md and ARCHITECTURE.md first, plus its smell baseline) and the Spec axis. Do both axes yourself, one after the other. Skip its steps about asking the user and starting sub-agents: the fixed point and the spec are given here.',
     '',
   ];
+  lines.push('The PR description (the PR title and body become the commit message on main):', '', i.pr.body.trim() || '(empty)', '');
   if (i.item) {
     lines.push(
       `Spec axis: the PR delivers issue #${i.item.number}, "${i.item.title}", and the OpenSpec change ${i.item.specPath ?? 'that the issue links to'}. The issue:`,
@@ -107,7 +121,17 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
       '',
     );
   } else {
-    lines.push('Spec axis: the PR names no issue. Judge it against its description and any OpenSpec change it touches.', '', 'PR description:', '', i.pr.body.trim() || '(empty)', '');
+    lines.push('Spec axis: the PR names no issue. Judge it against its description above and any OpenSpec change it touches.', '');
+  }
+  if (i.feedback.length > 0) {
+    lines.push(
+      '## What teammates said on this PR',
+      '',
+      'Read all of it. Each request from a teammate that the code at HEAD does not yet meet is a MAJOR finding (axis "spec"), even if you would not have asked for it yourself. Name the teammate in `why`. If a request conflicts with the docs or the spec, still report it as major and say so in `why`; a person decides.',
+      '',
+      formatFeedback(i.feedback),
+      '',
+    );
   }
   if (i.history.length > 0) {
     lines.push(
@@ -128,12 +152,17 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
     'Major findings are fixed automatically and then reviewed again, so a wrong "major" costs a whole round. Be sure.',
     '',
     'For each finding give the file, the line (or null), the problem, why it matters (name the rule or the requirement), and the fix. `summary` is one or two sentences on the PR overall. No findings is a fine answer.',
+    '',
+    'Write in simple, plain English that a busy teammate understands on first read: short sentences, everyday words, no jargon. Each of problem, why and fix is one or two sentences.',
+    'Check that earlier findings are really fixed in the code at HEAD, not just reported as fixed.',
   );
   if (retryReason) lines.push('', `Your previous answer was rejected: ${retryReason}. Answer again.`);
   return lines.join('\n') + '\n';
 }
 
 export interface ReviewerOptions {
+  /** Watches each run, for the dashboard. */
+  watch?: WatchFactory;
   env: Record<string, string>;
   timeoutMs: number;
   model?: string;
@@ -165,7 +194,7 @@ export function createReviewer(o: ReviewerOptions): Reviewer {
     async review(input, repoDir, signal) {
       let reason: string | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const r = await runAgent({ cwd: repoDir, prompt: buildReviewerPrompt(input, reason), args: reviewerArgs(o), env: o.env, timeoutMs: o.timeoutMs, signal, bin: o.bin });
+        const r = await runAgent({ cwd: repoDir, prompt: buildReviewerPrompt(input, reason), args: reviewerArgs(o), env: o.env, timeoutMs: o.timeoutMs, signal, bin: o.bin, watch: o.watch?.() });
         try {
           return checkReview(r.structured);
         } catch (err) {
