@@ -5,7 +5,8 @@ import { agentAuthEnv, run, tail } from './proc.js';
  *
  * Flags were checked against `claude --help` (v2.1.323):
  *   -p                          non-interactive, prompt on stdin
- *   --output-format json        one result object: { is_error, subtype, result, session_id, structured_output? }
+ *   --output-format stream-json one JSON event per line (needs --verbose); the last is
+ *   --verbose                   { type: "result", is_error, subtype, result, session_id, structured_output? }
  *   --permission-mode dontAsk   anything not pre-allowed is denied instead of prompting
  *   --permission-prompts none   nobody answers prompts; the model is told not to retry
  *   --restricted                ignores user/project/local settings files, confines the
@@ -28,7 +29,19 @@ export interface AgentRun {
   resume?: string;
   /** Binary to run. Default `claude`. */
   bin?: string;
+  /** Watches this run, for the dashboard and transcripts. */
+  watch?: AgentWatch;
 }
+
+/** Follows one agent run: its process, every stream-json event, and how it ended. */
+export interface AgentWatch {
+  spawned(pid: number, cwd: string): void;
+  event(raw: string): void;
+  exited(ok: boolean): void;
+}
+
+/** Makes a fresh watch for each run of one kind of agent. */
+export type WatchFactory = () => AgentWatch;
 
 export interface AgentResult {
   /** The agent's final text. */
@@ -38,7 +51,7 @@ export interface AgentResult {
   sessionId: string | null;
 }
 
-export const BASE_AGENT_ARGS = ['-p', '--output-format', 'json', '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--restricted'];
+export const BASE_AGENT_ARGS = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--restricted'];
 
 export function agentArgs(a: Pick<AgentRun, 'args' | 'persistSession' | 'resume'>): string[] {
   const args = [...BASE_AGENT_ARGS];
@@ -55,17 +68,23 @@ export async function runAgent(a: AgentRun): Promise<AgentResult> {
     stdin: a.prompt,
     timeoutMs: a.timeoutMs,
     signal: a.signal,
+    onStdoutLine: a.watch ? (l) => a.watch!.event(l) : undefined,
+    onSpawn: a.watch ? (pid) => a.watch!.spawned(pid, a.cwd) : undefined,
   });
+  try {
+    return parseRun(r, a.timeoutMs, a.watch);
+  } catch (err) {
+    a.watch?.exited(false);
+    throw err;
+  }
+}
+
+function parseRun(r: Awaited<ReturnType<typeof run>>, timeoutMs: number, watch?: AgentWatch): AgentResult {
+  const a = { timeoutMs };
   if (r.aborted) throw new Error('agent aborted');
   if (r.timedOut) throw new Error(`agent timed out after ${Math.round(a.timeoutMs / 60_000)} min`);
 
-  let envelope: Record<string, unknown> | null = null;
-  try {
-    const parsed: unknown = JSON.parse(r.stdout.trim());
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) envelope = parsed as Record<string, unknown>;
-  } catch {
-    /* handled below */
-  }
+  const envelope = findResult(r.stdout);
   if (!envelope) {
     const detail = tail(r.stderr || r.stdout, 400) || 'no output';
     throw new Error(`agent exited with code ${r.code}: ${detail}`);
@@ -76,5 +95,20 @@ export async function runAgent(a: AgentRun): Promise<AgentResult> {
     throw new Error(`agent failed (${String(envelope['subtype'] ?? 'error')}): ${tail(text || errors, 400) || 'no detail'}`);
   }
   const sessionId = typeof envelope['session_id'] === 'string' ? envelope['session_id'] : null;
+  watch?.exited(true);
   return { text, structured: envelope['structured_output'], sessionId };
+}
+
+/** The final `result` event of a stream-json run, or null. */
+export function findResult(stdout: string): Record<string, unknown> | null {
+  const lines = stdout.trim().split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try {
+      const e: unknown = JSON.parse(lines[i]!);
+      if (e && typeof e === 'object' && !Array.isArray(e) && (e as Record<string, unknown>)['type'] === 'result') return e as Record<string, unknown>;
+    } catch {
+      /* not JSON, or cut off */
+    }
+  }
+  return null;
 }

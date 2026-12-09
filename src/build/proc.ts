@@ -30,6 +30,11 @@ export function childEnv(
  *  3. nothing: the CLI uses its own login (`claude` /login, or a CLAUDE_CODE_OAUTH_TOKEN
  *     already in the environment, which is not a factory variable and passes through).
  */
+/** True when the agents will have some way to sign in: a factory credential, or one already in the environment. */
+export function hasAgentCredentials(env: Record<string, string | undefined> = process.env): boolean {
+  return ['CODER_ANTHROPIC_API_KEY', 'CODER_CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'].some((k) => Boolean(env[k]?.trim()));
+}
+
 export function agentAuthEnv(env: Record<string, string | undefined> = process.env): Record<string, string> {
   const key = env['CODER_ANTHROPIC_API_KEY']?.trim();
   if (key) return { ANTHROPIC_API_KEY: key };
@@ -76,6 +81,10 @@ export interface RunOptions {
   signal?: AbortSignal;
   /** Cap on captured stdout/stderr, each. Older output is dropped. */
   maxOutputBytes?: number;
+  /** Called with each complete stdout line as it arrives. */
+  onStdoutLine?: (line: string) => void;
+  /** Called with the child's PID once it has started. */
+  onSpawn?: (pid: number) => void;
 }
 
 export interface RunResult {
@@ -112,6 +121,8 @@ export function run(cmd: string, args: string[], opts: RunOptions): Promise<RunR
       detached: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
+
+    if (child.pid !== undefined) opts.onSpawn?.(child.pid);
 
     const killGroup = (sig: NodeJS.Signals) => {
       if (child.pid === undefined) return;
@@ -157,7 +168,15 @@ export function run(cmd: string, args: string[], opts: RunOptions): Promise<RunR
       const next = buf + chunk.toString('utf8');
       return next.length > max ? next.slice(next.length - max) : next;
     };
-    child.stdout.on('data', (c: Buffer) => (stdout = keepTail(stdout, c)));
+    let partial = '';
+    child.stdout.on('data', (c: Buffer) => {
+      stdout = keepTail(stdout, c);
+      if (!opts.onStdoutLine) return;
+      partial += c.toString('utf8');
+      const lines = partial.split('\n');
+      partial = lines.pop() ?? '';
+      for (const line of lines) if (line.trim()) opts.onStdoutLine(line);
+    });
     child.stderr.on('data', (c: Buffer) => (stderr = keepTail(stderr, c)));
     child.on('error', (err) => {
       stderr += `\n[spawn error] ${err.message}`;

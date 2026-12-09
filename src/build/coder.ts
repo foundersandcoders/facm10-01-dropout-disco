@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { SandboxMode } from '../config.js';
 import { formatDiscussion, type WorkItem } from '../issue.js';
-import { runAgent } from './agent.js';
+import { runAgent, type WatchFactory } from './agent.js';
 
 // ---------- What the coder hands back ----------
 
@@ -126,6 +126,8 @@ export function buildCoderPrompt(item: WorkItem): string {
     '- Work only inside this directory.',
     '- Do not edit PRODUCT.md, MISSION.md, GLOSSARY.md or the OpenSpec specs. You may tick the tasks.md boxes that this issue completes.',
     '- Do not commit, branch or push. The factory does that.',
+    '- Delete files with `git rm <path>` (tracked) or `git clean -f <path>` (untracked). Before you finish, delete every temporary file you made, such as debug configs and scripts. Everything left in the folder ends up in the pull request.',
+    '- Last step: run `git status` and check every changed file belongs to the issue. No tool output (`.playwright-mcp/`, screenshots, logs), no debug files.',
     '- Before you finish, run `pnpm format`, then `pnpm check` and `pnpm test:e2e`, and fix every failure. Before the first `pnpm test:e2e`, run `pnpm --filter @picnic/web exec playwright install webkit`.',
     '',
     '## Questions',
@@ -143,9 +145,12 @@ export function buildFixPrompt(round: number, failures: string[]): string {
   return [
     `Round ${round}. The factory ran the checks and a tester on your work, and found these problems:`,
     '',
-    ...failures.map((f) => `- ${f.replace(/\s+/g, ' ').trim()}`),
+    // Keep line breaks: evidence (steps, console errors) is easier to follow on its own lines.
+    ...failures.map((f) => `- ${f.trim().replace(/\n+/g, '\n  ')}`),
     '',
-    'Fix all of them. The same rules apply. Run `pnpm format`, `pnpm check` and `pnpm test:e2e` again before you finish.',
+    'Reproduce each problem before you change anything. The tester used the production build (`pnpm --filter @picnic/web build`, then serve apps/web/dist) in WebKit on an iPhone 15. You can do the same with Playwright from apps/web.',
+    'Fix what you can reproduce. Do not make speculative changes: if you cannot reproduce a problem, change nothing for it, and list it under `notChecked` with what you tried and what you saw. A wrong guess costs more than an unfixed report.',
+    'The same rules apply. Run `pnpm format`, `pnpm check` and `pnpm test:e2e` again before you finish.',
     '',
     ...FINISH,
   ].join('\n') + '\n';
@@ -154,6 +159,8 @@ export function buildFixPrompt(round: number, failures: string[]): string {
 // ---------- Running it ----------
 
 export interface CoderOptions {
+  /** Watches each run, for the dashboard. */
+  watch?: WatchFactory;
   sandbox: SandboxMode;
   env: Record<string, string>;
   timeoutMs: number;
@@ -180,6 +187,10 @@ const UNSANDBOXED_BASH = [
   'Bash(pnpm exec openspec *)',
   'Bash(pnpm exec tsc *)',
   'Bash(pnpm exec vitest *)',
+  // Deleting through git keeps it inside the repo: tracked files, and named untracked ones.
+  'Bash(git rm *)',
+  'Bash(git mv *)',
+  'Bash(git clean -f *)',
   'Bash(git status *)',
   'Bash(git diff *)',
   'Bash(git log *)',
@@ -255,6 +266,7 @@ export function createClaudeCoder(o: CoderOptions): Coder {
         persistSession: true,
         resume: sessionId,
         bin: o.bin,
+        watch: o.watch?.(),
       });
       return { report: checkCoderReport(r.structured), sessionId: r.sessionId ?? sessionId ?? null };
     },

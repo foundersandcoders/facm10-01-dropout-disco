@@ -1,5 +1,5 @@
-import type { PullRequest } from '../../connectors/github/index.js';
-import { runAgent } from '../build/agent.js';
+import { NEEDS_HUMAN_LABELS, REVIEW_GATE_LABELS, type Feedback, type PullRequest } from '../../connectors/github/index.js';
+import { runAgent, type WatchFactory } from '../build/agent.js';
 import type { WorkItem } from '../issue.js';
 
 /**
@@ -22,17 +22,35 @@ export interface Finding {
   fix: string;
 }
 
+/** A label from picnic's vocabulary the reviewer wants added, and why. */
+export interface LabelPick {
+  label: string;
+  /** review:* gates go on the PR; needs-human:* go on the issue the PR closes. */
+  target: 'pr' | 'issue';
+  reason: string;
+}
+
 export interface Review {
   summary: string;
   findings: Finding[];
+  labels: LabelPick[];
 }
 
 export const REVIEW_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'findings'],
+  required: ['summary', 'findings', 'labels'],
   properties: {
     summary: { type: 'string' },
+    labels: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['label', 'reason'],
+        properties: { label: { type: 'string', enum: [...REVIEW_GATE_LABELS, ...NEEDS_HUMAN_LABELS] }, reason: { type: 'string' } },
+      },
+    },
     findings: {
       type: 'array',
       items: {
@@ -69,7 +87,13 @@ export function checkReview(value: unknown): Review {
       fix: String(f['fix'] ?? ''),
     } satisfies Finding;
   });
-  return { summary: String(r['summary'] ?? ''), findings };
+  // Only picnic's own vocabulary; anything else is dropped. merge:hold is a maintainer's call.
+  const allowed = new Set<string>([...REVIEW_GATE_LABELS, ...NEEDS_HUMAN_LABELS]);
+  const labels: LabelPick[] = (Array.isArray(r['labels']) ? (r['labels'] as Record<string, unknown>[]) : [])
+    .map((l) => ({ label: String(l['label'] ?? ''), reason: String(l['reason'] ?? '') }))
+    .filter((l) => allowed.has(l.label))
+    .map((l) => ({ ...l, target: l.label.startsWith('needs-human:') ? ('issue' as const) : ('pr' as const) }));
+  return { summary: String(r['summary'] ?? ''), findings, labels };
 }
 
 /** The bar for "major". Everything else is minor and is only reported. */
@@ -87,6 +111,19 @@ export interface ReviewInput {
   item: WorkItem | null;
   /** The factory's earlier review and fix comments on this PR, oldest first. */
   history: string[];
+  /** What people said on the PR: reviews, line comments, comments. */
+  feedback: Feedback[];
+}
+
+/** People's feedback as plain text for a prompt. */
+export function formatFeedback(feedback: Feedback[]): string {
+  return feedback
+    .map((f) => {
+      const where = f.kind === 'line' ? ` on ${f.path}${f.line ? `:${f.line}` : ''}` : '';
+      const what = f.kind === 'review' ? `review (${f.state})` : f.kind === 'line' ? 'line comment' : 'comment';
+      return `--- ${f.author}, ${what}${where}, ${f.createdAt}\n${f.body.trim()}`;
+    })
+    .join('\n\n');
 }
 
 export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): string {
@@ -99,6 +136,7 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
     'Follow the review in .agents/skills/code-review/SKILL.md: the Standards axis (every document on how code is written here, CODING_STANDARDS.md and ARCHITECTURE.md first, plus its smell baseline) and the Spec axis. Do both axes yourself, one after the other. Skip its steps about asking the user and starting sub-agents: the fixed point and the spec are given here.',
     '',
   ];
+  lines.push('The PR description (the PR title and body become the commit message on main):', '', i.pr.body.trim() || '(empty)', '');
   if (i.item) {
     lines.push(
       `Spec axis: the PR delivers issue #${i.item.number}, "${i.item.title}", and the OpenSpec change ${i.item.specPath ?? 'that the issue links to'}. The issue:`,
@@ -107,7 +145,17 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
       '',
     );
   } else {
-    lines.push('Spec axis: the PR names no issue. Judge it against its description and any OpenSpec change it touches.', '', 'PR description:', '', i.pr.body.trim() || '(empty)', '');
+    lines.push('Spec axis: the PR names no issue. Judge it against its description above and any OpenSpec change it touches.', '');
+  }
+  if (i.feedback.length > 0) {
+    lines.push(
+      '## What teammates said on this PR',
+      '',
+      'Read all of it. Each request from a teammate that the code at HEAD does not yet meet is a MAJOR finding (axis "spec"), even if you would not have asked for it yourself. Name the teammate in `why`. If a request conflicts with the docs or the spec, still report it as major and say so in `why`; a person decides.',
+      '',
+      formatFeedback(i.feedback),
+      '',
+    );
   }
   if (i.history.length > 0) {
     lines.push(
@@ -128,12 +176,26 @@ export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): strin
     'Major findings are fixed automatically and then reviewed again, so a wrong "major" costs a whole round. Be sure.',
     '',
     'For each finding give the file, the line (or null), the problem, why it matters (name the rule or the requirement), and the fix. `summary` is one or two sentences on the PR overall. No findings is a fine answer.',
+    '',
+    '## Labels',
+    '',
+    "Pick labels from picnic's docs/agents/issue-tracker.md, only when they apply to this PR, each with a one-line reason:",
+    '- `review:dependency`: the PR adds a new direct dependency or workspace package.',
+    '- `review:schema`: the PR changes a saved-data format, database schema or public API contract.',
+    '- `review:data-store`: the PR adds or replaces a data store.',
+    '- `needs-human:*` (design, peer-review, product, legal, privacy, security, rollback): a specific action only a person can take before this can merge, for example a Cloudflare check or a teammate review the issue asks for. These go on the issue.',
+    'Never pick `merge:hold`: that is a maintainer’s call. No labels is a fine answer.',
+    '',
+    'Write in simple, plain English that a busy teammate understands on first read: short sentences, everyday words, no jargon. Each of problem, why and fix is one or two sentences.',
+    'Check that earlier findings are really fixed in the code at HEAD, not just reported as fixed.',
   );
   if (retryReason) lines.push('', `Your previous answer was rejected: ${retryReason}. Answer again.`);
   return lines.join('\n') + '\n';
 }
 
 export interface ReviewerOptions {
+  /** Watches each run, for the dashboard. */
+  watch?: WatchFactory;
   env: Record<string, string>;
   timeoutMs: number;
   model?: string;
@@ -165,7 +227,7 @@ export function createReviewer(o: ReviewerOptions): Reviewer {
     async review(input, repoDir, signal) {
       let reason: string | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const r = await runAgent({ cwd: repoDir, prompt: buildReviewerPrompt(input, reason), args: reviewerArgs(o), env: o.env, timeoutMs: o.timeoutMs, signal, bin: o.bin });
+        const r = await runAgent({ cwd: repoDir, prompt: buildReviewerPrompt(input, reason), args: reviewerArgs(o), env: o.env, timeoutMs: o.timeoutMs, signal, bin: o.bin, watch: o.watch?.() });
         try {
           return checkReview(r.structured);
         } catch (err) {

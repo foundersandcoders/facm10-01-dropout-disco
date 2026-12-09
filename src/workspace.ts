@@ -24,6 +24,9 @@ export interface Workspace {
 
 export const branchFor = (issue: number) => `factory/issue-${issue}`;
 
+/** Agents' tool output that must never reach a commit, whatever an agent leaves behind. */
+export const NEVER_COMMIT = ['.playwright-mcp'];
+
 export function createWorkspace(o: { repo: string; dir: string; timeoutMs?: number }): Workspace {
   const timeoutMs = o.timeoutMs ?? 5 * 60_000;
   const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined));
@@ -60,8 +63,8 @@ export function createWorkspace(o: { repo: string; dir: string; timeoutMs?: numb
 
     async checkoutPr(pr, writable) {
       await ensureClone();
-      // pull/<n>/head also works for PRs from forks.
-      await git(['fetch', '-q', '--prune', 'origin', '+refs/heads/*:refs/remotes/origin/*', `+pull/${pr.number}/head:refs/remotes/origin/pr/${pr.number}`]);
+      // refs/pull/<n>/head also works for PRs from forks.
+      await git(['fetch', '-q', '--prune', 'origin', '+refs/heads/*:refs/remotes/origin/*', `+refs/pull/${pr.number}/head:refs/remotes/origin/pr/${pr.number}`]);
       await clean();
       if (writable) await git(['checkout', '-q', '-B', pr.headRefName, `origin/${pr.headRefName}`]);
       else await git(['checkout', '-q', '--detach', `origin/pr/${pr.number}`]);
@@ -69,6 +72,9 @@ export function createWorkspace(o: { repo: string; dir: string; timeoutMs?: numb
 
     async commitAll(message) {
       await git(['add', '-A']);
+      // Take tool output out of the commit: new files are dropped, and files an earlier
+      // commit added are deleted. (Unstaging instead once undid a fixer's `git rm`.)
+      await git(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...NEVER_COMMIT]);
       if ((await git(['status', '--porcelain'])) === '') return false;
       await git(['commit', '-q', '-m', message]);
       return true;
