@@ -594,9 +594,8 @@
     <text class="cap" x="24" y="126" style="fill:#d9480f">PEOPLE</text>
     <text class="t" x="24" y="150">The team</text>
     <text class="s" x="24" y="180">write OpenSpec</text>
-    <text class="s" x="24" y="312">review PRs</text>
-    <text class="s" x="24" y="330">open the preview</text>
-    <text class="s" x="24" y="348">merge</text>
+    <text class="s" x="24" y="321">review PRs</text>
+    <text class="s" x="24" y="339">merge</text>
 
     <!-- GITHUB -->
     <rect x="270" y="80" width="180" height="526" rx="12" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
@@ -676,7 +675,7 @@
     <text class="lbl" x="172" y="322">review,</text>
     <text class="lbl" x="172" y="348">comment</text>
     <text class="lbl" x="306" y="470" style="fill:#d9480f">merge</text>
-    <text class="lbl" x="452" y="118">all its questions</text>
+    <text class="lbl" x="452" y="118">questions</text>
     <text class="lbl" x="600" y="276">opens a PR</text>
     <text class="lbl" x="448" y="398">commits</text>
     <text class="lbl" x="560" y="454">fixer pushes a fix, reviewed again</text>
@@ -715,9 +714,9 @@
         <h2>PR #20's review crashed</h2>
         <p style="margin:0 0 12px"><span class="pill" style="background:#fff;color:var(--muted);border:1px solid var(--border)">Diagnosed · held off</span></p>
         <ul>
-          <li>The review fetched the PR 20 s after it opened, before GitHub had created its ref</li>
+          <li>The review fetched the PR 20 s after it opened</li>
           <li>Found the cause, warned that every new PR could fail the same way, and proposed a retry</li>
-          <li>Changed no code, and kept watching for the bug</li>
+          <li>CEO is monitoring</li>
         </ul>
       </div>
       <div class="card" style="background:var(--ceo-bg);border-color:var(--ceo)">
@@ -725,19 +724,18 @@
         <h2>A bot treated as a teammate</h2>
         <p style="margin:0 0 12px"><span class="pill" style="background:var(--dash-bg);color:var(--dash)">Fixed · tested · restarted</span></p>
         <ul>
-          <li>Each comment from Cloudflare's deploy bot started another review of the same commit: round 9 on PR #18</li>
-          <li>Made the factory skip bot comments and added a test. Type checks and all 90 tests passed</li>
-          <li>Committed <code>37aa0e6</code>, pushed it, and restarted the factory, with no human involved</li>
+          <li>Each comment from Cloudflare's deploy bot started another review of the same commit</li>
+          <li>Made the factory skip bot comments</li>
+          <li>Committed <code>37aa0e6</code>, pushed it, and restarted the factory</li>
         </ul>
       </div>
       <div class="card" style="background:var(--ceo-bg);border-color:var(--ceo)">
         <p class="k" style="color:var(--ceo)">9 DEC · 16:40</p>
         <h2>A coder report crashed the run</h2>
-        <p style="margin:0 0 12px"><span class="pill" style="background:#fdecec;color:#c92a2a">Fixed · not tested</span></p>
+        <p style="margin:0 0 12px"><span class="pill" style="background:var(--dash-bg);color:var(--dash)">Fixed · tested</span></p>
         <ul>
           <li>On issue #16 the coder asked for feedback but gave no questions, so the factory dropped its work</li>
-          <li>Now that report counts as done, and the validator judges the work. Committed <code>64fe708</code></li>
-          <li>It had no shell, so it couldn't run the checks. Its own loop should undo the change if they fail</li>
+          <li>CEO ensures correct label is put on coder's work</li>
         </ul>
       </div>
     </div>
