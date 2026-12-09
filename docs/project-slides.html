@@ -110,39 +110,30 @@
 <section class="slide">
   <div class="body">
     <p class="cap" style="color:var(--muted);margin:0">FACM10 · DROPOUT DISCO · PROJECT 1</p>
-    <h1 style="font-size:58px;line-height:1.08;margin:0">Picnic, and the factory<br>that builds it</h1>
-    <p class="sub" style="font-size:21px;max-width:880px;margin:0 0 18px">How we planned a product so that agents can build it, what the factory does today, and where we want to take it.</p>
-    <div class="g g4">
+    <h1 style="font-size:58px;line-height:1.08;margin:0 0 18px">Picnic</h1>
+    <div class="g g3">
       <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
         <p class="k" style="color:var(--dash)">PART 1</p>
-        <h2>The product repo</h2>
-        <p>Two repos, the product, the guidance files, the specs, the tickets, the labels, and the time limits.</p>
+        <h2 style="margin:0">The product repo</h2>
       </div>
       <div class="card" style="background:var(--build-bg);border-color:var(--build)">
         <p class="k" style="color:var(--build)">PART 2</p>
-        <h2>The factory</h2>
-        <p>The build loop, the review loop, and who watches what.</p>
-      </div>
-      <div class="card" style="background:var(--human-bg);border-color:var(--human)">
-        <p class="k" style="color:var(--human)">PART 3</p>
-        <h2>Where we got to</h2>
-        <p>The first issue that the factory delivered, and what we learned.</p>
+        <h2 style="margin:0">The factory</h2>
       </div>
       <div class="card" style="background:var(--review-bg);border-color:var(--review)">
-        <p class="k" style="color:var(--review)">PART 4</p>
-        <h2>Ideas for the future</h2>
-        <p>A GitHub bot, work that starts in chat, a lights-off factory, and costs.</p>
+        <p class="k" style="color:var(--review)">PART 3</p>
+        <h2 style="margin:0">Ideas for the future</h2>
       </div>
     </div>
   </div>
-  <div class="foot"><span>things-we-share/picnic · foundersandcoders/facm10-01-dropout-disco</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 2. TWO REPOS ============ -->
 <section class="slide">
   <h1>Two repos, one seam</h1>
   <p class="sub">The product repo says what to build and how to check it. The factory decides when work starts and which agent does it. They meet only on GitHub.</p>
-  <svg viewBox="0 0 1184 548">
+  <svg viewBox="0 0 1184 388">
     <!-- PRODUCT -->
     <rect x="8" y="8" width="380" height="372" rx="12" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
     <text class="cap" x="26" y="36" style="fill:#2f855a">PRODUCT REPO · things-we-share/picnic</text>
@@ -208,20 +199,8 @@
       <path d="M796 263 H748" stroke="#6b7485" marker-end="url(#a)"/>
       <path d="M440 263 H392" stroke="#d9480f" marker-end="url(#ah)"/>
     </g>
-
-    <rect x="8" y="404" width="576" height="130" rx="10" fill="#f6f7f9" stroke="#c9ced8"/>
-    <text class="t" x="28" y="434" style="font-size:17px">The test of the split</text>
-    <text class="m" x="28" y="462">A teammate can deliver the same issue from a laptop,</text>
-    <text class="m" x="28" y="484">with only the product repo and its guidance.</text>
-    <text class="m" x="28" y="506">The factory adds no product rules. Picnic's rules win.</text>
-
-    <rect x="600" y="404" width="576" height="130" rx="10" fill="#f6f7f9" stroke="#c9ced8"/>
-    <text class="t" x="620" y="434" style="font-size:17px">Why we split them</text>
-    <text class="m" x="620" y="462">Each side can change without the other.</text>
-    <text class="m" x="620" y="484">The product can move to a better factory.</text>
-    <text class="m" x="620" y="506">The factory can build a different product.</text>
   </svg>
-  <div class="foot"><span><span class="pill" style="background:#fff1e8;color:#d9480f">orange arrows</span>a person acts</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 3. THE PRODUCT ============ -->
@@ -282,49 +261,46 @@
       </svg>
     </div>
   </div>
-  <div class="foot"><span>PRODUCT.md · MISSION.md · docs/references/legacy/</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 4. GUIDANCE FILES ============ -->
 <section class="slide">
   <h1>The files that guide every agent</h1>
-  <p class="sub">The product and technical files came from interviews: an agent asked the questions, and we made the decisions. If a tool can enforce a rule, the rule lives in the tool's config.</p>
   <div class="body">
     <div class="g g3">
       <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
         <h2 style="color:var(--dash)">Product decisions</h2>
         <ul>
-          <li><code>MISSION.md</code><br>Why the company exists: share first, buy new last.</li>
-          <li><code>PRODUCT.md</code><br>The roadmap, the Stage 1 checklist, the first build, and the promises that later stages must keep.</li>
-          <li><code>GLOSSARY.md</code><br>One word for each idea: List, Item, Category, To do, Done.</li>
+          <li><code>MISSION.md</code><br>The company's mission: share first, buy new last.</li>
+          <li><code>PRODUCT.md</code><br>The roadmap, and the promises later stages must keep.</li>
+          <li><code>GLOSSARY.md</code><br>One word for each idea, like List, Item and Done.</li>
         </ul>
       </div>
       <div class="card" style="background:var(--build-bg);border-color:var(--build)">
         <h2 style="color:var(--build)">Tech stack and standards</h2>
         <ul>
-          <li><code>ARCHITECTURE.md</code><br>The stack and the structure, with one reason for each decision. The saved list and its version rules.</li>
-          <li><code>CODING_STANDARDS.md</code><br>Nine rules, the five tests to have, the commands, and the merge rule.</li>
-          <li>Tool configs and CI<br>Strict TypeScript, Oxlint, Oxfmt, and one CI job.</li>
+          <li><code>ARCHITECTURE.md</code><br>Tech choices and why. How lists are saved and versioned.</li>
+          <li><code>CODING_STANDARDS.md</code><br>How we write, test and merge code.</li>
+          <li>Tool configs and CI<br>Tools enforce the rules: strict types, linting, formatting, CI.</li>
         </ul>
       </div>
       <div class="card" style="background:var(--review-bg);border-color:var(--review)">
         <h2 style="color:var(--review)">Guidance for agents</h2>
         <ul>
-          <li><code>AGENTS.md</code><br>The start point for Codex, Claude Code, or any other agent. It points to all the other files.</li>
-          <li><code>docs/agents/</code><br>The tracker rules and the planning tools.</li>
-          <li><code>.agents/skills/</code><br>16 shared skills. One copy serves every agent.</li>
+          <li><code>AGENTS.md</code><br>Every agent starts here. It points to everything else.</li>
+          <li><code>docs/agents/</code><br>How agents use GitHub issues and the planning tools.</li>
+          <li><code>.agents/skills/</code><br>16 skills, shared by every agent.</li>
         </ul>
       </div>
     </div>
-    <div class="note"><b>The order we wrote them in:</b> mission interview (25 Nov) → product interview (1 Dec) → technical interview (2 Dec) → foundation build → first spec. Each step ran in its own chat and read the files from the step before.</div>
   </div>
-  <div class="foot"><span>things-we-share/picnic, repository root</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 5. OPENSPEC ============ -->
 <section class="slide">
-  <h1>OpenSpec holds the living requirements</h1>
-  <p class="sub">A change proposes requirements. When the change is delivered, its requirements join the living specs. The specs do not depend on the code or on the factory.</p>
+  <h1>OpenSpec</h1>
   <svg viewBox="0 0 1184 540">
     <!-- change -->
     <rect x="24" y="14" width="316" height="236" rx="12" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
@@ -383,13 +359,12 @@
     <text x="592" y="482" text-anchor="middle" style="font-size:24px;font-weight:700">We can rebuild on a new stack, or with a better factory.</text>
     <text class="m" x="592" y="512" text-anchor="middle">The specs are the asset that lasts. The code is one way to meet them.</text>
   </svg>
-  <div class="foot"><span>Today: one active change, <code>add-first-build-personal-list</code>. It joins <code>openspec/specs/</code> when the first build is verified.</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 6. SIX STAGES ============ -->
 <section class="slide">
   <h1>Six stages, and one of them specced</h1>
-  <p class="sub">The roadmap names six release stages in one line each. We wrote full requirements only for the first build of Stage 1.</p>
   <div class="body">
     <div class="g" style="grid-template-columns: 1.2fr 1fr;">
       <div>
@@ -401,7 +376,6 @@
           <tr><td>5</td><td>Accounts</td><td>Sign in, and find saved lists on every device</td></tr>
           <tr><td>6</td><td>Inventories</td><td>Record what you own, and match it to list items</td></tr>
         </table>
-        <div class="note" style="margin-top:16px"><b>Later stages still guide choices today.</b> For example, an item ID never changes, so a personal list can become a group list in Stage 2 without a copy.</div>
       </div>
       <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
         <h2 style="color:var(--dash)">The first build of Stage 1</h2>
@@ -420,7 +394,7 @@
       </div>
     </div>
   </div>
-  <div class="foot"><span>PRODUCT.md · openspec/changes/add-first-build-personal-list/</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 7. SPEC TO TICKETS ============ -->
@@ -517,7 +491,7 @@
     <text class="m" x="620" y="482">Linear or Beads could hold the same tasks.</text>
     <text class="m" x="620" y="504">So could the spec's own tasks.md checklist.</text>
   </svg>
-  <div class="foot"><span>.agents/skills/to-tickets · docs/agents/issue-tracker.md</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 8. LABELS ============ -->
@@ -530,19 +504,16 @@
         <p class="k" style="color:var(--human)">PERSON → FACTORY</p>
         <h2>Pickup</h2>
         <div><span class="chip">ready-for-agent</span></div>
-        <p>A person adds <b>ready-for-agent</b> when the issue has enough information. The factory takes it only when every blocker is closed.</p>
       </div>
       <div class="card" style="background:var(--build-bg);border-color:var(--build)">
         <p class="k" style="color:var(--build)">FACTORY → PEOPLE</p>
         <h2>Factory status</h2>
         <div><span class="chip">factory:in-progress</span><span class="chip">factory:needs-feedback</span><span class="chip">factory:changes-requested</span><span class="chip">blocked</span><span class="chip">factory:review</span></div>
-        <p><b>needs-feedback</b> means: answer its questions in the issue. <b>blocked</b> shows why the factory waits. A person adds <b>factory:review</b> to ask for another review.</p>
       </div>
       <div class="card" style="background:var(--human-bg);border-color:var(--human)">
         <p class="k" style="color:var(--human)">AGENT → A NAMED ROLE</p>
         <h2>Human handoff</h2>
         <div><span class="chip">needs-human:design</span><span class="chip">:peer-review</span><span class="chip">:product</span><span class="chip">:legal</span><span class="chip">:privacy</span><span class="chip">:security</span><span class="chip">:rollback</span></div>
-        <p>One action that only a person can take. The issue says what to do and what evidence to record.</p>
       </div>
     </div>
     <div class="g" style="grid-template-columns: 1.6fr 1fr;">
@@ -550,22 +521,20 @@
         <p class="k" style="color:var(--muted)">PLANNER → FACTORY</p>
         <h2>Routing</h2>
         <div><span class="chip">priority:urgent</span><span class="chip">:high</span><span class="chip">:normal</span><span class="chip">:low</span> &nbsp; <span class="chip">size:small</span><span class="chip">:medium</span><span class="chip">:large</span> &nbsp; <span class="chip">complexity:low</span><span class="chip">:medium</span><span class="chip">:high</span></div>
-        <p>The rule: priority sets the pickup order, and size and complexity can set the route and the model. <b>Today the factory does not read these labels.</b> It takes the lowest issue number.</p>
       </div>
       <div class="card" style="background:var(--review-bg);border-color:var(--review)">
         <p class="k" style="color:var(--review)">ON PULL REQUESTS</p>
         <h2>Merge gates</h2>
         <div><span class="chip">review:data-store</span><span class="chip">review:schema</span><span class="chip">review:dependency</span><span class="chip">merge:hold</span></div>
-        <p>Each one pauses a merge until a maintainer approves.</p>
       </div>
     </div>
   </div>
-  <div class="foot"><span>docs/agents/issue-tracker.md · <code>blocked</code> and <code>factory:changes-requested</code> come from the open factory PR #5 stack</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 9. SMALL AND FAST ============ -->
 <section class="slide">
-  <h1>Small and fast from day one</h1>
+  <h1>Small and fast</h1>
   <p class="sub">Strict time limits on builds and checks keep each factory run cheap. We set the limits before the first feature, to avoid a factory cost horror story.</p>
   <div class="body">
     <div class="g g3">
@@ -608,7 +577,7 @@
       </div>
     </div>
   </div>
-  <div class="foot"><span>CODING_STANDARDS.md, rule 9 · .github/workflows/ci.yml · these are the limits we set, not measured times</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ====== Slides 10 to 13 are the factory slides from docs/factory-slides.html, unchanged apart from the page numbers. ====== -->
@@ -730,191 +699,88 @@
     <text class="lbl" x="400" y="503" style="fill:#e8590c">preview</text>
     <text class="lbl" x="600" y="568" style="fill:#e8590c">a merge to main deploys to the live app</text>
   </svg>
-  <div class="foot"><span><span class="pill" style="background:#fff1e8;color:#d9480f">orange arrows</span>a person acts · the CEO is in open PR #5, not merged yet</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
-<!-- ============ 11. BUILD LOOP ============ -->
+<!-- ============ DASHBOARD SCREENSHOT ============ -->
 <section class="slide">
-  <h1>Building one issue</h1>
-  <p class="sub">The factory works on one job at a time. Every run ends in a pull request, and the factory never merges it.</p>
-  <svg viewBox="0 0 1184 560">
-    <g fill="none" stroke="#6b7485" stroke-width="1.6">
-      <path d="M190 90 H246" marker-end="url(#a)"/>
-      <path d="M418 90 H474" marker-end="url(#a)"/>
-      <path d="M646 90 H702" marker-end="url(#a)"/>
-      <path d="M874 90 H930" marker-end="url(#a)"/>
-      <!-- fail loops back -->
-      <path d="M788 124 V170 H560 V128" marker-end="url(#a)" stroke="#c92a2a" stroke-dasharray="5 4"/>
-      <path d="M1016 124 V190 H540 V128" marker-end="url(#a)" stroke="#c92a2a" stroke-dasharray="5 4"/>
-      <!-- outcomes -->
-      <path d="M1016 210 V250" stroke="none"/>
-      <path d="M560 210 V236 M560 236 H190 V266" marker-end="url(#a)"/>
-      <path d="M560 236 H1016 V266" marker-end="url(#a)"/>
-      <path d="M560 236 V266" marker-end="url(#a)"/>
-      <path d="M560 236 H788 V266" marker-end="url(#a)"/>
-      <path d="M560 236 H360 V266" marker-end="url(#a)"/>
-    </g>
-    <text class="lbl" x="600" y="164" style="fill:#c92a2a">checks fail: the output goes back to the coder</text>
-    <text class="lbl" x="600" y="206" style="fill:#c92a2a">a criterion fails: the evidence goes back (same session, up to 3 rounds)</text>
-
-    <rect x="20" y="56" width="170" height="68" rx="10" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
-    <text class="t" x="36" y="84">Person adds</text>
-    <text class="s" x="36" y="104">ready-for-agent</text>
-    <rect x="250" y="56" width="168" height="68" rx="10" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
-    <text class="t" x="266" y="84">Claim</text>
-    <text class="s" x="266" y="104">factory:in-progress</text>
-    <rect x="478" y="56" width="168" height="68" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
-    <text class="t" x="494" y="84">Coder</text>
-    <text class="s" x="494" y="104">reads picnic's docs</text>
-    <rect x="706" y="56" width="168" height="68" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
-    <text class="t" x="722" y="84">Picnic's checks</text>
-    <text class="s" x="722" y="104">same as CI</text>
-    <rect x="934" y="56" width="168" height="68" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
-    <text class="t" x="950" y="84">Validator</text>
-    <text class="s" x="950" y="104">judges each criterion</text>
-
-    <!-- outcomes -->
-    <g>
-      <rect x="100" y="270" width="176" height="150" rx="10" fill="#fff" stroke="#c9ced8"/>
-      <text class="cap" x="124" y="294" style="fill:#d9480f">HAS QUESTIONS</text>
-      <text class="s" x="124" y="318">builds what it can,</text>
-      <text class="s" x="124" y="336">asks all of them in</text>
-      <text class="s" x="124" y="354">one issue comment</text>
-      <text class="s" x="124" y="378">draft PR</text>
-      <text class="s" x="124" y="396">factory:needs-feedback</text>
-
-      <rect x="286" y="270" width="150" height="150" rx="10" fill="#fff" stroke="#c9ced8"/>
-      <text class="cap" x="300" y="294" style="fill:#5b6475">BOX PROBLEM</text>
-      <text class="s" x="300" y="318">a crash, a busy port</text>
-      <text class="s" x="300" y="342">comment with the</text>
-      <text class="s" x="300" y="360">error, labels</text>
-      <text class="s" x="300" y="378">removed</text>
-
-      <rect x="480" y="270" width="160" height="150" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
-      <text class="cap" x="494" y="294" style="fill:#2f855a">PASSES</text>
-      <text class="s" x="494" y="318">PR ready for review,</text>
-      <text class="s" x="494" y="336">in picnic's template</text>
-      <text class="s" x="494" y="360">"Decisions" and</text>
-      <text class="s" x="494" y="378">"Not checked" listed</text>
-
-      <rect x="708" y="270" width="160" height="150" rx="10" fill="#fff" stroke="#c9ced8"/>
-      <text class="cap" x="722" y="294" style="fill:#c92a2a">ROUNDS RUN OUT</text>
-      <text class="s" x="722" y="318">draft PR listing</text>
-      <text class="s" x="722" y="336">what still fails</text>
-      <text class="s" x="722" y="360">re-add the label</text>
-      <text class="s" x="722" y="378">to send it back</text>
-
-      <rect x="936" y="270" width="160" height="150" rx="10" fill="#fff0e6" stroke="#e8590c" stroke-width="1.6"/>
-      <text class="cap" x="950" y="294" style="fill:#e8590c">CLOUDFLARE</text>
-      <text class="s" x="950" y="318">every PR gets a</text>
-      <text class="s" x="950" y="336">preview link</text>
-      <text class="s" x="950" y="360">a person opens it</text>
-      <text class="s" x="950" y="378">on a real phone</text>
-    </g>
-
-    <!-- human loop back -->
-    <path d="M190 420 V470 H40 V128" fill="none" stroke="#d9480f" stroke-width="1.6" marker-end="url(#ah)" stroke-dasharray="5 4"/>
-    <text class="lbl" x="56" y="490" style="fill:#d9480f">a person answers, and the issue goes back to ready-for-agent on the same branch</text>
-
-    <rect x="560" y="460" width="536" height="80" rx="10" fill="#f6f7f9" stroke="#c9ced8"/>
-    <text class="t" x="576" y="488">Why a validator as well as the tests?</text>
-    <text class="s" x="576" y="510">The coder writes picnic's e2e test itself, so a green test proves little.</text>
-    <text class="s" x="576" y="528">A second agent opens the app and checks each criterion. It can't edit code.</text>
-  </svg>
-  <div class="foot"><span>src/runner.ts · src/build/</span><span class="n"></span></div>
+  <h1>Factory Dashboard</h1>
+  <div class="body" style="align-items:center">
+    <img src="img/dashboard.png" alt="The factory dashboard in a terminal, part way through issue #17: the CEO's verdict, the current step, the agents, the queue, finished jobs, other sessions, and recent events" style="display:block;width:auto;height:560px;max-width:100%;border-radius:10px;box-shadow:0 6px 24px rgba(20,30,50,.18)">
+  </div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
-<!-- ============ 12. REVIEW LOOP ============ -->
+<!-- ============ DASHBOARD: CEO INTERVENES ============ -->
 <section class="slide">
-  <h1>Reviewing every pull request</h1>
-  <p class="sub">This loop runs on each open PR on picnic that is not a draft, people's PRs included, once for each new commit or teammate comment.</p>
-  <svg viewBox="0 0 1184 560">
-    <rect x="20" y="70" width="190" height="80" rx="10" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
-    <text class="t" x="36" y="98">New PR or commit</text>
-    <text class="s" x="36" y="118">a teammate's comment, or</text>
-    <text class="s" x="36" y="136">the factory:review label</text>
+  <h1>The CEO steps in</h1>
+  <div class="body" style="align-items:center">
+    <img src="img/dashboard-intervene.png" alt="The factory dashboard after the run: the CEO's verdict is INTERVENE with 2 major findings, and it has committed a fix to the factory for the lost issue #16" style="display:block;width:100%;height:auto;border-radius:10px;box-shadow:0 6px 24px rgba(20,30,50,.18)">
+  </div>
+  <div class="foot"><span></span><span class="n"></span></div>
+</section>
 
-    <rect x="266" y="70" width="194" height="80" rx="10" fill="#f2eafc" stroke="#7a3fc4" stroke-width="1.6"/>
-    <text class="t" x="282" y="98">Reviewer</text>
-    <text class="s" x="282" y="118">fresh agent, read-only</text>
-    <text class="s" x="282" y="136">picnic's code-review skill</text>
-
-    <rect x="526" y="60" width="194" height="100" rx="10" fill="#fff" stroke="#c9ced8"/>
-    <text class="t" x="542" y="88">One PR comment</text>
-    <text class="s" x="542" y="110">summary</text>
-    <text class="s" x="542" y="128">major findings</text>
-    <text class="s" x="542" y="146">minor findings (folded)</text>
-
-    <rect x="794" y="66" width="300" height="52" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
-    <text class="t" x="810" y="90">No major findings</text>
-    <text class="s" x="810" y="108">done: a person reviews and merges</text>
-
-    <rect x="794" y="196" width="210" height="96" rx="10" fill="#f2eafc" stroke="#7a3fc4" stroke-width="1.6"/>
-    <text class="cap" x="810" y="218" style="fill:#7a3fc4">THE FACTORY'S OWN PR</text>
-    <text class="t" x="810" y="242">Fixer</text>
-    <text class="s" x="810" y="262">fresh, majors only:</text>
-    <text class="s" x="810" y="280">fixed / disputed / blocked</text>
-    <rect x="1046" y="213" width="130" height="62" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
-    <text class="t" x="1060" y="239">Checks</text>
-    <text class="s" x="1060" y="259">then push</text>
-
-    <rect x="794" y="330" width="300" height="78" rx="10" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
-    <text class="t" x="810" y="356">A person's PR, or 3 fixes done</text>
-    <text class="s" x="810" y="376">findings only; a person takes over.</text>
-    <text class="s" x="810" y="394">It never pushes to a person's branch.</text>
-
-    <rect x="56" y="196" width="664" height="244" rx="12" fill="#f6f7f9" stroke="#c9ced8"/>
-    <text class="t" x="76" y="228">What counts as major</text>
-    <text class="s" x="76" y="254">A missed requirement, scenario or criterion · a bug or lost data · a picnic</text>
-    <text class="s" x="76" y="274">rule that matters (package boundaries, strict TypeScript, a required test</text>
-    <text class="s" x="76" y="294">missing, unrequested behaviour) · a security or privacy problem.</text>
-    <text class="s" x="76" y="314">Everything else is minor. When in doubt, minor.</text>
-    <text class="t" x="76" y="352">Teammates drive it too</text>
-    <text class="s" x="76" y="378">The reviewer and the fixer read every review and comment people leave.</text>
-    <text class="s" x="76" y="398">A teammate's request that the code doesn't meet yet counts as major,</text>
-    <text class="s" x="76" y="418">so the fixer acts on it. The fixer also rewrites the PR description.</text>
-
-    <g fill="none" stroke="#6b7485" stroke-width="1.6">
-      <path d="M210 110 H262" marker-end="url(#a)"/>
-      <path d="M460 110 H522" marker-end="url(#a)"/>
-      <path d="M720 92 H790" marker-end="url(#a)"/>
-      <path d="M720 130 H756 V244 H790" marker-end="url(#a)"/>
-      <path d="M720 146 H740 V369 H790" marker-end="url(#a)"/>
-      <path d="M1004 244 H1042" marker-end="url(#a)"/>
-      <path d="M1111 275 V472 H36 V154" marker-end="url(#a)" stroke="#7a3fc4" stroke-dasharray="5 4"/>
-    </g>
-    <text class="lbl" x="420" y="494" style="fill:#7a3fc4">the fixer's push is a new commit, so the PR is reviewed again (at most 3 fix rounds)</text>
-  </svg>
-  <div class="foot"><span>src/review/ · state is kept in hidden markers in PR comments</span><span class="n"></span></div>
+<!-- ============ CEO INTERVENTIONS ============ -->
+<section class="slide">
+  <h1>CEO interventions</h1>
+  <div class="body">
+    <p style="margin:0;font-size:18px;color:var(--muted)"><b style="color:var(--ink)">25</b> looks at the factory · <b style="color:var(--ink)">3</b> interventions · <b style="color:var(--ink)">22</b> watch or healthy</p>
+    <div class="g g3">
+      <div class="card" style="background:var(--ceo-bg);border-color:var(--ceo)">
+        <p class="k" style="color:var(--ceo)">2 DEC · 17:29</p>
+        <h2>PR #20's review crashed</h2>
+        <p style="margin:0 0 12px"><span class="pill" style="background:#fff;color:var(--muted);border:1px solid var(--border)">Diagnosed · held off</span></p>
+        <ul>
+          <li>The review fetched the PR 20 s after it opened, before GitHub had created its ref</li>
+          <li>Found the cause, warned that every new PR could fail the same way, and proposed a retry</li>
+          <li>Changed no code, and kept watching for the bug</li>
+        </ul>
+      </div>
+      <div class="card" style="background:var(--ceo-bg);border-color:var(--ceo)">
+        <p class="k" style="color:var(--ceo)">2 DEC · 18:06</p>
+        <h2>A bot treated as a teammate</h2>
+        <p style="margin:0 0 12px"><span class="pill" style="background:var(--dash-bg);color:var(--dash)">Fixed · tested · restarted</span></p>
+        <ul>
+          <li>Each comment from Cloudflare's deploy bot started another review of the same commit: round 9 on PR #18</li>
+          <li>Made the factory skip bot comments and added a test. Type checks and all 90 tests passed</li>
+          <li>Committed <code>37aa0e6</code>, pushed it, and restarted the factory, with no human involved</li>
+        </ul>
+      </div>
+      <div class="card" style="background:var(--ceo-bg);border-color:var(--ceo)">
+        <p class="k" style="color:var(--ceo)">9 DEC · 16:40</p>
+        <h2>A coder report crashed the run</h2>
+        <p style="margin:0 0 12px"><span class="pill" style="background:#fdecec;color:#c92a2a">Fixed · not tested</span></p>
+        <ul>
+          <li>On issue #16 the coder asked for feedback but gave no questions, so the factory dropped its work</li>
+          <li>Now that report counts as done, and the validator judges the work. Committed <code>64fe708</code></li>
+          <li>It had no shell, so it couldn't run the checks. Its own loop should undo the change if they fail</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 13. PEOPLE, CEO, DASHBOARD ============ -->
 <section class="slide">
   <h1>Who watches what</h1>
-  <p class="sub">The agents do the building. People decide what gets built and what gets merged.</p>
   <div class="cols" style="grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
     <div class="card" style="background:#fff1e8;border-color:#d9480f">
       <h2 style="color:#d9480f">People</h2>
       <ul>
         <li>Write the requirements in OpenSpec and slice them into issues</li>
         <li>Add <code>ready-for-agent</code></li>
-        <li>Answer the coder's questions in the issue</li>
         <li>Review the PR and comment; the loop acts on it</li>
         <li>Open the Cloudflare preview on a real phone</li>
         <li><b>Merge.</b> The factory never does.</li>
         <li>Turn the factory on and off</li>
-        <li>Approve any CEO change that touches safety</li>
       </ul>
     </div>
     <div class="card" style="background:#fdf4e3;border-color:#b7791f">
       <h2 style="color:#b7791f">CEO agent <span class="pill" style="background:#fff;color:#b7791f">PR #5</span></h2>
       <ul>
         <li>Watches the factory: checks every 15 min, and 30 s after each job</li>
-        <li>Calls a model only if something new happened</li>
-        <li>Verdict: <b>healthy</b>, <b>watch</b> or <b>intervene</b></li>
         <li>Fixes the <i>factory's</i> code, never picnic's: one problem per change, at most one change an hour</li>
-        <li>tsc and vitest must pass, or it reverts</li>
-        <li>Safety changes become a patch for a person to review</li>
       </ul>
     </div>
     <div class="card" style="background:#e6f4ec;border-color:#2f855a">
@@ -929,121 +795,7 @@
       </ul>
     </div>
   </div>
-  <div class="foot"><span>Full detail: FACTORY.md</span><span class="n"></span></div>
-</section>
-
-<!-- ============ 14. WHERE WE GOT TO ============ -->
-<section class="slide">
-  <h1>Where we got to</h1>
-  <p class="sub">The factory built and reviewed one issue, and people finished and merged it. The second issue waits for people.</p>
-  <svg viewBox="0 0 1184 540">
-    <!-- timeline -->
-    <path d="M40 60 H1144" fill="none" stroke="#8a93a5" stroke-width="2"/>
-    <g>
-      <circle cx="80" cy="60" r="8" fill="#fff" stroke="#24292f" stroke-width="2"/>
-      <text class="cap" x="80" y="34" text-anchor="middle" style="fill:#5b6475">11 NOV</text>
-      <text class="t" x="40" y="96">Both repos start</text>
-      <text class="s" x="40" y="116">the earlier Picnic plan and spec</text>
-      <text class="s" x="40" y="134">the factory's first commit</text>
-
-      <circle cx="330" cy="60" r="8" fill="#fff" stroke="#7a3fc4" stroke-width="2"/>
-      <text class="cap" x="330" y="34" text-anchor="middle" style="fill:#5b6475">25 NOV</text>
-      <text class="t" x="270" y="96">Guidance for agents</text>
-      <text class="s" x="270" y="116">skills and OpenSpec installed</text>
-      <text class="s" x="270" y="134">the mission written</text>
-
-      <circle cx="560" cy="60" r="8" fill="#fff" stroke="#2f855a" stroke-width="2"/>
-      <text class="cap" x="560" y="34" text-anchor="middle" style="fill:#5b6475">1 DEC</text>
-      <text class="t" x="500" y="96">Product interview</text>
-      <text class="s" x="500" y="116">PRODUCT.md and GLOSSARY.md</text>
-      <text class="s" x="500" y="134">six stages, one first build</text>
-
-      <circle cx="780" cy="60" r="8" fill="#fff" stroke="#1c64c8" stroke-width="2"/>
-      <text class="cap" x="780" y="34" text-anchor="middle" style="fill:#5b6475">2 DEC</text>
-      <text class="t" x="720" y="96">Everything connects</text>
-      <text class="s" x="720" y="116">technical interview, foundation build</text>
-      <text class="s" x="720" y="134">the first-build spec and 13 issues</text>
-      <text class="s" x="720" y="152">the factory builds from issues</text>
-      <text class="s" x="720" y="170">its first PR: #18, for issue #4</text>
-
-      <circle cx="1040" cy="60" r="9" fill="#2f855a" stroke="#2f855a" stroke-width="2"/>
-      <text class="cap" x="1040" y="34" text-anchor="middle" style="fill:#2f855a">7 DEC</text>
-      <text class="t" x="980" y="96" style="fill:#2f855a">First issue delivered</text>
-      <text class="s" x="980" y="116">PR #18 merged</text>
-      <text class="s" x="980" y="134">issue #4 closed</text>
-    </g>
-
-    <!-- numbers -->
-    <rect x="8" y="216" width="278" height="170" rx="12" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
-    <text x="28" y="276" style="font-size:50px;font-weight:700;fill:#2f855a">1 of 13</text>
-    <text class="t" x="28" y="312" style="font-size:17px">issues delivered</text>
-    <text class="m" x="28" y="338">#4: show the running release,</text>
-    <text class="m" x="28" y="360">and document rollback</text>
-
-    <rect x="306" y="216" width="278" height="170" rx="12" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
-    <text x="326" y="276" style="font-size:50px;font-weight:700;fill:#d9480f">5 days</text>
-    <text class="t" x="326" y="312" style="font-size:17px">from PR #18 to merge</text>
-    <text class="m" x="326" y="338">8 commits and 18 comments,</text>
-    <text class="m" x="326" y="360">from agents and people</text>
-
-    <rect x="604" y="216" width="278" height="170" rx="12" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
-    <text x="624" y="276" style="font-size:50px;font-weight:700;fill:#1c64c8">PR #20</text>
-    <text class="t" x="624" y="312" style="font-size:17px">is open for issue #5</text>
-    <text class="m" x="624" y="338">5 review rounds, 2 fix rounds. It now</text>
-    <text class="m" x="624" y="360">waits for people: 3 merge gates.</text>
-
-    <rect x="902" y="216" width="274" height="170" rx="12" fill="#f6f7f9" stroke="#c9ced8"/>
-    <text x="922" y="276" style="font-size:50px;font-weight:700">7</text>
-    <text class="t" x="922" y="312" style="font-size:17px">agent issues wait</text>
-    <text class="m" x="922" y="338">All of them are behind #5</text>
-    <text class="m" x="922" y="360">in the blocker chain.</text>
-
-    <rect x="8" y="410" width="1168" height="112" rx="12" fill="#f6f7f9" stroke="#c9ced8"/>
-    <text class="t" x="28" y="442" style="font-size:17px">What is on main today</text>
-    <text class="m" x="28" y="470">Picnic: the foundation, a version menu that shows the running release, and the rollback steps. No list feature yet.</text>
-    <text class="m" x="28" y="494">Factory: the build loop, the review loop, the dashboard, and the on/off switch. The CEO agent is in an open PR.</text>
-  </svg>
-  <div class="foot"><span>From the commit and PR history of both repos, 9 December</span><span class="n"></span></div>
-</section>
-
-<!-- ============ 15. LEARNINGS ============ -->
-<section class="slide">
-  <h1>What we learned</h1>
-  <p class="sub">One issue went through the whole factory. That one run taught us more than the planning did.</p>
-  <div class="body">
-    <div class="g g3">
-      <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
-        <h2 style="color:var(--dash)">What worked</h2>
-        <ul>
-          <li>The split let two groups work at the same time. The issues were ready when the factory came online.</li>
-          <li>The spec and the acceptance checks gave the coder, the validator, and the reviewer the same target.</li>
-          <li>Labels and GitHub state were enough. The factory has no database.</li>
-          <li>The factory built and reviewed one issue. People finished and merged it.</li>
-        </ul>
-      </div>
-      <div class="card" style="background:var(--human-bg);border-color:var(--human)">
-        <h2 style="color:var(--human)">What was hard</h2>
-        <ul>
-          <li>The first real review exposed bugs in the review loop</li>
-          <li>People were the slow step: 5 days to merge PR #18</li>
-          <li>Small issues in sequence cause conflicts when <code>main</code> moves under an open PR</li>
-          <li>Agent permissions blocked a fix: the fixer could not merge <code>main</code>, so a person did</li>
-          <li>The OS sandbox cannot run in our container</li>
-        </ul>
-      </div>
-      <div class="card" style="background:var(--build-bg);border-color:var(--build)">
-        <h2 style="color:var(--build)">What we would do next time</h2>
-        <ul>
-          <li>Run one thin issue through the whole factory on day one</li>
-          <li>Agree a time limit for human review</li>
-          <li>Let the fixer update a branch against <code>main</code></li>
-          <li>Give the agents their own container</li>
-          <li>Keep the specs. Everything else can be rebuilt.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-  <div class="foot"><span>picnic PR #18 and PR #20 · FACTORY.md, "Safety"</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 16. IDEA 1: BOT + FACTORY.YML ============ -->
@@ -1096,7 +848,7 @@ limits:
   ci_minutes: 2</pre>
     </div>
   </div>
-  <div class="foot"><span><span class="pill" style="background:var(--review-bg);color:var(--review)">idea</span>not built yet</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 17. IDEA 2: START IN CHAT ============ -->
@@ -1170,7 +922,7 @@ limits:
     <text class="m" x="28" y="482">Customers and product people already talk there. The thread becomes the record of why a feature exists.</text>
     <text class="m" x="28" y="504">The spec stays the record of what the feature does. Today the factory's only input is a GitHub issue.</text>
   </svg>
-  <div class="foot"><span><span class="pill" style="background:var(--review-bg);color:var(--review)">idea</span>not built yet</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 18. IDEA 3: LIGHTS-OFF + COMMUNITY ============ -->
@@ -1209,7 +961,7 @@ limits:
     </div>
     <div class="note"><b>Today:</b> rule 1 of the factory is "GitHub issues are the only input. No chat." A person adds a label, answers in the issue, and merges.</div>
   </div>
-  <div class="foot"><span><span class="pill" style="background:var(--review-bg);color:var(--review)">idea</span>not built yet</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 19. IDEA 4: COSTS ============ -->
@@ -1248,7 +1000,7 @@ limits:
     </div>
     <div class="note"><b>Why it fits Picnic:</b> the mission says that a group buys for everyone, and the people who can afford to contribute pay. A user-funded feature follows the same rule.</div>
   </div>
-  <div class="foot"><span><span class="pill" style="background:var(--review-bg);color:var(--review)">idea</span>not built yet</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 <!-- ============ 20. THE ARGUMENT AGAINST A FACTORY ============ -->
@@ -1280,7 +1032,7 @@ limits:
       <figure class="phone"><img src="img/prototype-3-costs.jpg" alt="The prototype's costs screen: an estimated total of 41 pounds, split by person"></figure>
     </div>
   </div>
-  <div class="foot"><span>picnic: <code>docs/references/legacy/prototype/</code> · run it with <code>npm run dev</code> and open http://127.0.0.1:4173</span><span class="n"></span></div>
+  <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
 </div>
