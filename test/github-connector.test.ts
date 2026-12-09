@@ -55,6 +55,37 @@ describe('GitHub issues connector', () => {
     expect(ready.map((i) => i.number)).toEqual([5]);
   });
 
+  it('labels ready issues blocked while a blocker is open, and unlabels them after', async () => {
+    const raw = (n: number, labels: string[]) => ({ number: n, title: `t${n}`, body: '', url: `u${n}`, labels: labels.map((name) => ({ name })) });
+    const { gh, calls } = fakeGh((args) => {
+      if (args[1] === 'list') return JSON.stringify([raw(5, ['ready-for-agent', 'blocked']), raw(6, ['ready-for-agent']), raw(7, ['ready-for-agent', 'blocked']), raw(8, ['ready-for-agent'])]);
+      if (args[0] === 'api') return /\/(6|7)$/.test(args[1]!) ? '1\n' : '0\n';
+      return '';
+    });
+    const ready = await createGitHubIssues({ repo: 'o/r', gh }).listReady();
+    expect(ready.map((i) => i.number)).toEqual([5, 8]);
+    expect(calls.filter((c) => c[1] === 'edit')).toEqual([
+      ['issue', 'edit', '5', '-R', 'o/r', '--remove-label', 'blocked'],
+      ['issue', 'edit', '6', '-R', 'o/r', '--add-label', 'blocked'],
+    ]);
+  });
+
+  it('does not count bot comments (like a deploy status) or its own as feedback', async () => {
+    const { gh } = fakeGh((args) => {
+      if (args[0] === 'pr') return JSON.stringify({ reviews: [{ author: { login: 'jrans' }, body: 'Use the Popover', state: 'COMMENTED', submittedAt: '2026-12-02T17:02:50Z' }] });
+      if (args[1]!.includes('/issues/')) {
+        return JSON.stringify([
+          { user: { login: 'cloudflare-workers-and-pages[bot]', type: 'Bot' }, body: 'Deployed', created_at: '2026-12-02T18:02:03Z' },
+          { user: { login: 'foundersone', type: 'User' }, body: `${FACTORY_MARKER}\nreview`, created_at: '2026-12-02T17:13:17Z' },
+          { user: { login: 'Voxoff', type: 'User' }, body: 'Please delete it', created_at: '2026-12-02T16:58:23Z' },
+        ]);
+      }
+      return JSON.stringify([{ user: { login: 'some-bot[bot]', type: 'Bot' }, body: 'lint', path: 'a.ts', line: 1, created_at: '2026-12-02T18:00:00Z' }]);
+    });
+    const feedback = await createGitHubIssues({ repo: 'o/r', gh }).getPrFeedback(18);
+    expect(feedback.map((f) => [f.kind, f.author])).toEqual([['comment', 'Voxoff'], ['review', 'jrans']]);
+  });
+
   it('reads the issue number from the created URL', async () => {
     const { gh } = fakeGh(() => 'https://github.com/o/r/issues/17\n');
     const i = await createGitHubIssues({ repo: 'o/r', gh }).createIssue({ title: 'T', body: 'B' });

@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { readCeoView, type CeoView } from '../ceo/state.js';
 import type { FactoryStatus, Snapshot } from '../status.js';
 import { scanBox, type BoxSession } from './box.js';
 import { DASHBOARD_HTML } from './page.js';
@@ -14,10 +15,13 @@ export interface Dashboard {
   close(): Promise<void>;
 }
 
-/** What /api/status returns: the factory's state plus every Claude session on the box. */
-export type StatusResponse = Snapshot & { box: BoxSession[] };
+/**
+ * What /api/status returns: the factory's state, every Claude session on the box, and
+ * the CEO's last look (null when the CEO has never run, or the server has no work dir).
+ */
+export type StatusResponse = Snapshot & { box: BoxSession[]; ceo?: CeoView | null };
 
-export function startDashboard(status: FactoryStatus, o: { host: string; port: number; agentHome?: string; contextWindow?: number }): Promise<Dashboard> {
+export function startDashboard(status: FactoryStatus, o: { host: string; port: number; agentHome?: string; contextWindow?: number; workDir?: string }): Promise<Dashboard> {
   // The box scan reads ps and transcripts; at most once every 3 s, however many dashboards poll.
   let box: { at: number; sessions: BoxSession[] } = { at: 0, sessions: [] };
   const withBox = (): StatusResponse => {
@@ -27,7 +31,7 @@ export function startDashboard(status: FactoryStatus, o: { host: string; port: n
     }
     const snap = status.snapshot();
     const ours = new Set(snap.agents.map((a) => a.pid));
-    return { ...snap, box: box.sessions.filter((s) => !ours.has(s.pid)) };
+    return { ...snap, box: box.sessions.filter((s) => !ours.has(s.pid)), ceo: o.workDir ? readCeoView(o.workDir) : null };
   };
 
   const json = (res: ServerResponse, code: number, body: unknown) => {
