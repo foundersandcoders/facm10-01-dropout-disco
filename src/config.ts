@@ -19,6 +19,12 @@ export interface Config {
   checksTimeoutMs: number;
   coderModel: string;
   validatorModel: string;
+  /** Review → fix rounds per PR before the factory hands it to a person. */
+  maxFixRounds: number;
+  reviewerTimeoutMs: number;
+  fixerTimeoutMs: number;
+  reviewerModel: string;
+  fixerModel: string;
   sandbox: SandboxMode;
 }
 
@@ -53,6 +59,11 @@ export const FACTORY_ENV_KEYS = [
   'CODER_MODEL',
   'VALIDATOR_MODEL',
   'CODER_SANDBOX',
+  'MAX_FIX_ROUNDS',
+  'REVIEWER_TIMEOUT_MS',
+  'FIXER_TIMEOUT_MS',
+  'REVIEWER_MODEL',
+  'FIXER_MODEL',
   'GH_TOKEN',
   'GITHUB_TOKEN',
 ] as const;
@@ -80,6 +91,11 @@ export function loadConfig(env: Env = process.env): Config {
     checksTimeoutMs: num(env, 'CHECKS_TIMEOUT_MS', 30 * min),
     coderModel: str(env, 'CODER_MODEL', ''),
     validatorModel: str(env, 'VALIDATOR_MODEL', ''),
+    maxFixRounds: Math.floor(num(env, 'MAX_FIX_ROUNDS', 3)),
+    reviewerTimeoutMs: num(env, 'REVIEWER_TIMEOUT_MS', 30 * min),
+    fixerTimeoutMs: num(env, 'FIXER_TIMEOUT_MS', 45 * min),
+    reviewerModel: str(env, 'REVIEWER_MODEL', ''),
+    fixerModel: str(env, 'FIXER_MODEL', ''),
     sandbox,
   };
 }

@@ -1,0 +1,123 @@
+import type { SandboxMode } from '../config.js';
+import { runAgent } from '../build/agent.js';
+import { writerArgs } from '../build/coder.js';
+import type { WorkItem } from '../issue.js';
+import type { Finding } from './reviewer.js';
+
+/**
+ * The fixer starts with a fresh context for each review round and gets only the major
+ * findings. It may dispute a finding it thinks is wrong instead of changing code; the
+ * next review weighs the dispute.
+ */
+
+export interface FixResponse {
+  /** 1-based number of the finding. */
+  finding: number;
+  action: 'fixed' | 'disputed';
+  note: string;
+}
+
+export interface FixReport {
+  summary: string;
+  responses: FixResponse[];
+}
+
+export const FIX_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'responses'],
+  properties: {
+    summary: { type: 'string' },
+    responses: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['finding', 'action', 'note'],
+        properties: {
+          finding: { type: 'integer' },
+          action: { type: 'string', enum: ['fixed', 'disputed'] },
+          note: { type: 'string' },
+        },
+      },
+    },
+  },
+} as const;
+
+export function checkFixReport(value: unknown, count: number): FixReport {
+  if (!value || typeof value !== 'object') throw new Error('fixer returned no report');
+  const r = value as Record<string, unknown>;
+  const responses = (Array.isArray(r['responses']) ? (r['responses'] as Record<string, unknown>[]) : [])
+    .map((x) => ({ finding: Number(x['finding']), action: x['action'] === 'disputed' ? 'disputed' : 'fixed', note: String(x['note'] ?? '') }) as FixResponse)
+    .filter((x) => Number.isInteger(x.finding) && x.finding >= 1 && x.finding <= count);
+  return { summary: String(r['summary'] ?? ''), responses };
+}
+
+export function formatFinding(f: Finding, n: number): string {
+  const where = f.line === null ? f.file : `${f.file}:${f.line}`;
+  return `${n}. \`${where}\`: ${f.problem} Why: ${f.why} Suggested fix: ${f.fix}`;
+}
+
+export function buildFixerPrompt(prNumber: number, item: WorkItem | null, majors: Finding[]): string {
+  return [
+    `You are fixing pull request #${prNumber} on Picnic. Its branch is checked out in this directory.`,
+    item ? `It delivers issue #${item.number}, "${item.title}", and the OpenSpec change ${item.specPath ?? 'that the issue links to'}.` : '',
+    '',
+    'Read AGENTS.md, ARCHITECTURE.md and CODING_STANDARDS.md first. Use `git diff origin/main...HEAD` to see what the PR changes.',
+    '',
+    'A reviewer found these major problems:',
+    '',
+    ...majors.map((f, i) => formatFinding(f, i + 1)),
+    '',
+    'Rules:',
+    '- Fix exactly these problems. Do not refactor, restyle or add anything else.',
+    '- If a finding is wrong, do not change the code for it. Mark it "disputed" and say why, citing the docs or the spec.',
+    '- Work only inside this directory. Do not commit, branch or push. The factory does that.',
+    '- Before you finish, run `pnpm format`, then `pnpm check` and `pnpm test:e2e`, and fix every failure.',
+    '',
+    'Answer with the structured report: one response for every finding number, and a one-sentence summary.',
+  ]
+    .filter((l, i, all) => l !== '' || all[i - 1] !== '')
+    .join('\n') + '\n';
+}
+
+export function buildFixerRetryPrompt(failure: string): string {
+  return [
+    'The checks still fail after your changes:',
+    '',
+    failure,
+    '',
+    'Fix this without changing anything else, run the checks again, and answer with the same structured report.',
+  ].join('\n') + '\n';
+}
+
+export interface FixerOptions {
+  sandbox: SandboxMode;
+  env: Record<string, string>;
+  timeoutMs: number;
+  model?: string;
+  bin?: string;
+}
+
+export interface Fixer {
+  run(input: { prompt: string; repoDir: string; sessionId?: string; findings: number; signal: AbortSignal }): Promise<{ report: FixReport; sessionId: string | null }>;
+}
+
+export function createFixer(o: FixerOptions): Fixer {
+  return {
+    async run({ prompt, repoDir, sessionId, findings, signal }) {
+      const r = await runAgent({
+        cwd: repoDir,
+        prompt,
+        args: writerArgs(o, FIX_SCHEMA),
+        env: o.env,
+        timeoutMs: o.timeoutMs,
+        signal,
+        persistSession: true,
+        resume: sessionId,
+        bin: o.bin,
+      });
+      return { report: checkFixReport(r.structured, findings), sessionId: r.sessionId ?? sessionId ?? null };
+    },
+  };
+}

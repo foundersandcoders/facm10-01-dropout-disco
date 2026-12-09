@@ -1,0 +1,178 @@
+import type { PullRequest } from '../../connectors/github/index.js';
+import { runAgent } from '../build/agent.js';
+import type { WorkItem } from '../issue.js';
+
+/**
+ * The reviewer reads a pull request's diff with a fresh context and reports findings,
+ * each major or minor. Only major findings go to the fixer. It follows picnic's own
+ * code-review skill (.agents/skills/code-review), which reviews on two axes:
+ * Standards (picnic's documented rules) and Spec (the issue and OpenSpec change).
+ */
+
+export type Severity = 'major' | 'minor';
+
+export interface Finding {
+  severity: Severity;
+  axis: 'standards' | 'spec';
+  file: string;
+  line: number | null;
+  problem: string;
+  /** The rule, requirement or risk it breaks. */
+  why: string;
+  fix: string;
+}
+
+export interface Review {
+  summary: string;
+  findings: Finding[];
+}
+
+export const REVIEW_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'findings'],
+  properties: {
+    summary: { type: 'string' },
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['severity', 'axis', 'file', 'line', 'problem', 'why', 'fix'],
+        properties: {
+          severity: { type: 'string', enum: ['major', 'minor'] },
+          axis: { type: 'string', enum: ['standards', 'spec'] },
+          file: { type: 'string' },
+          line: { type: ['integer', 'null'] },
+          problem: { type: 'string' },
+          why: { type: 'string' },
+          fix: { type: 'string' },
+        },
+      },
+    },
+  },
+} as const;
+
+export function checkReview(value: unknown): Review {
+  if (!value || typeof value !== 'object') throw new Error('reviewer returned no report');
+  const r = value as Record<string, unknown>;
+  if (!Array.isArray(r['findings'])) throw new Error('reviewer report has no findings array');
+  const findings = (r['findings'] as Record<string, unknown>[]).map((f, i) => {
+    if (f['severity'] !== 'major' && f['severity'] !== 'minor') throw new Error(`findings[${i}].severity must be major or minor`);
+    return {
+      severity: f['severity'],
+      axis: f['axis'] === 'spec' ? 'spec' : 'standards',
+      file: String(f['file'] ?? ''),
+      line: typeof f['line'] === 'number' ? f['line'] : null,
+      problem: String(f['problem'] ?? ''),
+      why: String(f['why'] ?? ''),
+      fix: String(f['fix'] ?? ''),
+    } satisfies Finding;
+  });
+  return { summary: String(r['summary'] ?? ''), findings };
+}
+
+/** The bar for "major". Everything else is minor and is only reported. */
+export const MAJOR_MEANS = [
+  'A requirement, scenario or acceptance criterion of the issue or its OpenSpec change is missing or wrong.',
+  'A bug: wrong behaviour, a crash, lost or damaged saved data, a race, an error the person never sees.',
+  'A broken rule from CODING_STANDARDS.md or ARCHITECTURE.md that matters: the package boundaries, validating saved data at the boundary, strict TypeScript (`any`, `enum`), mocking Picnic\'s own modules, a required test missing, or behaviour built that the change does not ask for.',
+  'A security or privacy problem.',
+];
+export const MINOR_MEANS = 'Naming, wording, comments, style, small simplifications, and anything that is a matter of taste. When in doubt, it is minor.';
+
+export interface ReviewInput {
+  pr: PullRequest;
+  /** The issue the PR closes, if it names one. */
+  item: WorkItem | null;
+  /** The factory's earlier review and fix comments on this PR, oldest first. */
+  history: string[];
+}
+
+export function buildReviewerPrompt(i: ReviewInput, retryReason?: string): string {
+  const base = `origin/${i.pr.baseRefName}`;
+  const lines = [
+    `You are reviewing pull request #${i.pr.number} on Picnic, "${i.pr.title}", by ${i.pr.author}. The PR's head is checked out in this directory. You can read files and run read-only git commands. You cannot change anything.`,
+    '',
+    `Review the changes with \`git diff ${base}...HEAD\` and \`git log ${base}..HEAD\`.`,
+    '',
+    'Follow the review in .agents/skills/code-review/SKILL.md: the Standards axis (every document on how code is written here, CODING_STANDARDS.md and ARCHITECTURE.md first, plus its smell baseline) and the Spec axis. Do both axes yourself, one after the other. Skip its steps about asking the user and starting sub-agents: the fixed point and the spec are given here.',
+    '',
+  ];
+  if (i.item) {
+    lines.push(
+      `Spec axis: the PR delivers issue #${i.item.number}, "${i.item.title}", and the OpenSpec change ${i.item.specPath ?? 'that the issue links to'}. The issue:`,
+      '',
+      i.item.body.trim(),
+      '',
+    );
+  } else {
+    lines.push('Spec axis: the PR names no issue. Judge it against its description and any OpenSpec change it touches.', '', 'PR description:', '', i.pr.body.trim() || '(empty)', '');
+  }
+  if (i.history.length > 0) {
+    lines.push(
+      '## Earlier review rounds on this PR',
+      '',
+      'A fixer has worked on the major findings below. Check each is really fixed. If the fixer disputed one with a sound reason, drop it. Do not raise new points about code the fixer did not touch unless they are major.',
+      '',
+      ...i.history,
+      '',
+    );
+  }
+  lines.push(
+    '## Severity',
+    '',
+    'Mark a finding major only if it is one of these:',
+    ...MAJOR_MEANS.map((m) => `- ${m}`),
+    `Minor: ${MINOR_MEANS}`,
+    'Major findings are fixed automatically and then reviewed again, so a wrong "major" costs a whole round. Be sure.',
+    '',
+    'For each finding give the file, the line (or null), the problem, why it matters (name the rule or the requirement), and the fix. `summary` is one or two sentences on the PR overall. No findings is a fine answer.',
+  );
+  if (retryReason) lines.push('', `Your previous answer was rejected: ${retryReason}. Answer again.`);
+  return lines.join('\n') + '\n';
+}
+
+export interface ReviewerOptions {
+  env: Record<string, string>;
+  timeoutMs: number;
+  model?: string;
+  bin?: string;
+}
+
+export function reviewerArgs(o: Pick<ReviewerOptions, 'model'>): string[] {
+  const readOnlyGit = ['Bash(git diff *)', 'Bash(git log *)', 'Bash(git show *)', 'Bash(git status *)'];
+  const args = [
+    '--tools',
+    'Bash,Read,Glob,Grep',
+    '--allowedTools',
+    ['Read', 'Glob', 'Grep', ...readOnlyGit].join(','),
+    '--strict-mcp-config',
+    '--json-schema',
+    JSON.stringify(REVIEW_SCHEMA),
+  ];
+  if (o.model) args.push('--model', o.model);
+  return args;
+}
+
+export interface Reviewer {
+  review(input: ReviewInput, repoDir: string, signal: AbortSignal): Promise<Review>;
+}
+
+/** A fresh session every time: it never sees the coder's or fixer's own account of the work. */
+export function createReviewer(o: ReviewerOptions): Reviewer {
+  return {
+    async review(input, repoDir, signal) {
+      let reason: string | undefined;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const r = await runAgent({ cwd: repoDir, prompt: buildReviewerPrompt(input, reason), args: reviewerArgs(o), env: o.env, timeoutMs: o.timeoutMs, signal, bin: o.bin });
+        try {
+          return checkReview(r.structured);
+        } catch (err) {
+          reason = err instanceof Error ? err.message : String(err);
+        }
+      }
+      throw new Error(`reviewer returned an invalid report twice: ${reason}`);
+    },
+  };
+}
