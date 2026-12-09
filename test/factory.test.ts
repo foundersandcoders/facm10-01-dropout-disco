@@ -93,8 +93,10 @@ describe('coder prompt', () => {
     expect(p).toMatch(/Voxoff, t2\nGreen/);
   });
 
-  it('refuses needs_feedback without questions', () => {
-    expect(() => checkCoderReport({ ...report(), status: 'needs_feedback' })).toThrow();
+  it('treats needs_feedback without questions as done, keeping the work', () => {
+    const r = checkCoderReport({ ...report(), status: 'needs_feedback', questions: [] });
+    expect(r.status).toBe('done');
+    expect(r.notChecked.join(' ')).toContain('gave no questions');
   });
 
   it('tells the coder to delete through git and clean up', () => {

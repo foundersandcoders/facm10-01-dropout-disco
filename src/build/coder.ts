@@ -69,16 +69,20 @@ export function checkCoderReport(value: unknown): CoderReport {
         recommendation: String(q['recommendation'] ?? ''),
       }))
     : [];
-  if (status === 'needs_feedback' && questions.length === 0) throw new Error('coder asked for feedback but gave no questions');
+  // Asking for feedback with no questions would crash the run and throw the coder's work away.
+  // Treat it as done: the checks and the validator then judge the work as usual.
+  const noQuestions = status === 'needs_feedback' && questions.length === 0;
   return {
-    status,
+    status: noQuestions ? 'done' : status,
     summary: String(r['summary'] ?? ''),
     product: list('product'),
     decisions: list('decisions'),
     dependencies: list('dependencies'),
     differsFromSpec: list('differsFromSpec'),
     ownerMustDo: list('ownerMustDo'),
-    notChecked: list('notChecked'),
+    notChecked: noQuestions
+      ? [...list('notChecked'), 'The coder asked for feedback but gave no questions; the factory treated the work as done.']
+      : list('notChecked'),
     questions,
   };
 }
