@@ -75,6 +75,9 @@
   .phone img { display: block; width: 102.2%; max-width: none; }
   .m { font-size: 14.5px; fill: var(--muted); }
   .slide > .foot { margin-top: auto; padding-top: 6px; }
+  .doing { list-style: none; margin: 0 auto; padding: 0; display: grid; gap: 12px; width: 100%; max-width: 920px; }
+  .doing li { font-size: 24px; line-height: 1.3; padding: 14px 22px; background: var(--human-bg);
+    border-left: 6px solid var(--human); border-radius: 8px; }
 
   @page { size: 1280px 720px; margin: 0; }
   @media print {
@@ -580,28 +583,19 @@
   <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
-<!-- ====== Slides 10 to 13 are the factory slides from docs/factory-slides.html, unchanged apart from the page numbers. ====== -->
+<!-- ====== Slide 10 is based on the first slide of docs/factory-slides.html. ====== -->
 
 <!-- ============ 10. THE WHOLE FACTORY ============ -->
 <section class="slide">
   <h1>The factory, end to end</h1>
-  <p class="sub">People write the issues and merge the PRs. In between, agents build, check and review the code, and GitHub holds all the state.</p>
   <svg viewBox="0 0 1184 612">
     <!-- PEOPLE -->
-    <rect x="8" y="100" width="158" height="330" rx="12" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <rect x="8" y="100" width="158" height="272" rx="12" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
     <text class="cap" x="24" y="126" style="fill:#d9480f">PEOPLE</text>
     <text class="t" x="24" y="150">The team</text>
     <text class="s" x="24" y="180">write OpenSpec</text>
-    <text class="s" x="24" y="198">slice it into issues</text>
-    <text class="s" x="24" y="216">answer questions</text>
-    <text class="s" x="24" y="250">review PRs</text>
-    <text class="s" x="24" y="268">open the preview</text>
-    <text class="s" x="24" y="286">on a real phone</text>
-    <text class="s" x="24" y="304">merge</text>
-    <text class="s" x="24" y="338">switch the factory</text>
-    <text class="s" x="24" y="356">on and off</text>
-    <text class="s" x="24" y="390">approve CEO changes</text>
-    <text class="s" x="24" y="408">to safety rules</text>
+    <text class="s" x="24" y="321">review PRs</text>
+    <text class="s" x="24" y="339">merge</text>
 
     <!-- GITHUB -->
     <rect x="270" y="80" width="180" height="526" rx="12" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
@@ -619,7 +613,7 @@
 
     <!-- FACTORY -->
     <rect x="500" y="80" width="450" height="380" rx="14" fill="none" stroke="#9aa3b5" stroke-dasharray="6 5" stroke-width="1.4"/>
-    <text class="cap" x="516" y="102" style="fill:#5b6475">THE FACTORY · runs on this box</text>
+    <text class="cap" x="516" y="102" style="fill:#5b6475">THE FACTORY</text>
     <text class="cap" x="640" y="134" style="fill:#1c64c8">BUILD LOOP · up to 3 rounds</text>
     <rect x="520" y="146" width="120" height="60" rx="9" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.5"/>
     <text class="t" x="534" y="172">Coder</text>
@@ -640,24 +634,16 @@
     <text class="s" x="726" y="395">major findings only</text>
 
     <!-- DASHBOARD -->
-    <rect x="990" y="150" width="186" height="100" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
-    <text class="cap" x="1004" y="172" style="fill:#2f855a">DASHBOARD</text>
-    <text class="s" x="1004" y="194">npm run watch, or :4870</text>
-    <text class="s" x="1004" y="212">current job, every agent,</text>
-    <text class="s" x="1004" y="230">queue, on/off switch</text>
+    <rect x="990" y="176" width="186" height="48" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text class="cap" x="1004" y="204" style="fill:#2f855a">DASHBOARD</text>
 
     <!-- CEO -->
-    <rect x="990" y="300" width="186" height="110" rx="10" fill="#fdf4e3" stroke="#b7791f" stroke-width="1.6"/>
-    <text class="cap" x="1004" y="322" style="fill:#b7791f">CEO AGENT · PR #5</text>
-    <text class="s" x="1004" y="344">watches the factory,</text>
-    <text class="s" x="1004" y="362">checks every 15 min,</text>
-    <text class="s" x="1004" y="380">fixes the factory's own</text>
-    <text class="s" x="1004" y="398">code, never picnic's</text>
+    <rect x="990" y="331" width="186" height="48" rx="10" fill="#fdf4e3" stroke="#b7791f" stroke-width="1.6"/>
+    <text class="cap" x="1004" y="359" style="fill:#b7791f">CEO AGENT · PR #5</text>
 
     <!-- CLOUDFLARE -->
-    <rect x="520" y="482" width="220" height="58" rx="10" fill="#fff0e6" stroke="#e8590c" stroke-width="1.6"/>
-    <text class="cap" x="534" y="504" style="fill:#e8590c">CLOUDFLARE · PREVIEW</text>
-    <text class="s" x="534" y="526">a link for every PR</text>
+    <rect x="520" y="487" width="220" height="48" rx="10" fill="#fff0e6" stroke="#e8590c" stroke-width="1.6"/>
+    <text class="cap" x="534" y="515" style="fill:#e8590c">CLOUDFLARE · PREVIEW</text>
     <rect x="990" y="546" width="186" height="58" rx="10" fill="#fff0e6" stroke="#e8590c" stroke-width="1.6"/>
     <text class="cap" x="1004" y="568" style="fill:#e8590c">CLOUDFLARE · LIVE</text>
     <text class="s" x="1004" y="590">one-click rollback</text>
@@ -677,7 +663,7 @@
         <path d="M670 380 H708" marker-end="url(#a)"/>
         <path d="M787 410 V440 H424 V404" marker-end="url(#a)"/>
         <path d="M950 200 H986" marker-end="url(#a)"/>
-        <path d="M1083 300 V254" marker-end="url(#a)"/>
+        <path d="M1083 331 V228" marker-end="url(#a)"/>
       </g>
       <path d="M986 355 H954" stroke="#b7791f" stroke-dasharray="5 4" marker-end="url(#ac)"/>
       <path d="M392 400 V511 H516" stroke="#e8590c" marker-end="url(#a)"/>
@@ -685,19 +671,16 @@
     </g>
 
     <!-- arrow labels -->
-    <text class="lbl" x="172" y="134">add issue +</text>
     <text class="lbl" x="172" y="160">ready-for-agent</text>
     <text class="lbl" x="172" y="322">review,</text>
     <text class="lbl" x="172" y="348">comment</text>
     <text class="lbl" x="306" y="470" style="fill:#d9480f">merge</text>
-    <text class="lbl" x="452" y="152">takes one</text>
-    <text class="lbl" x="452" y="118">all its questions</text>
-    <text class="lbl" x="600" y="276">opens a PR (a draft if it isn't passing)</text>
+    <text class="lbl" x="452" y="118">questions</text>
+    <text class="lbl" x="600" y="276">opens a PR</text>
     <text class="lbl" x="448" y="398">commits</text>
     <text class="lbl" x="560" y="454">fixer pushes a fix, reviewed again</text>
     <text class="lbl" x="1092" y="282">reads status</text>
     <text class="lbl" x="400" y="503" style="fill:#e8590c">preview</text>
-    <text class="lbl" x="600" y="568" style="fill:#e8590c">a merge to main deploys to the live app</text>
   </svg>
   <div class="foot"><span></span><span class="n"></span></div>
 </section>
@@ -731,9 +714,9 @@
         <h2>PR #20's review crashed</h2>
         <p style="margin:0 0 12px"><span class="pill" style="background:#fff;color:var(--muted);border:1px solid var(--border)">Diagnosed · held off</span></p>
         <ul>
-          <li>The review fetched the PR 20 s after it opened, before GitHub had created its ref</li>
+          <li>The review fetched the PR 20 s after it opened</li>
           <li>Found the cause, warned that every new PR could fail the same way, and proposed a retry</li>
-          <li>Changed no code, and kept watching for the bug</li>
+          <li>CEO is monitoring</li>
         </ul>
       </div>
       <div class="card" style="background:var(--ceo-bg);border-color:var(--ceo)">
@@ -741,19 +724,18 @@
         <h2>A bot treated as a teammate</h2>
         <p style="margin:0 0 12px"><span class="pill" style="background:var(--dash-bg);color:var(--dash)">Fixed · tested · restarted</span></p>
         <ul>
-          <li>Each comment from Cloudflare's deploy bot started another review of the same commit: round 9 on PR #18</li>
-          <li>Made the factory skip bot comments and added a test. Type checks and all 90 tests passed</li>
-          <li>Committed <code>37aa0e6</code>, pushed it, and restarted the factory, with no human involved</li>
+          <li>Each comment from Cloudflare's deploy bot started another review of the same commit</li>
+          <li>Made the factory skip bot comments</li>
+          <li>Committed <code>37aa0e6</code>, pushed it, and restarted the factory</li>
         </ul>
       </div>
       <div class="card" style="background:var(--ceo-bg);border-color:var(--ceo)">
         <p class="k" style="color:var(--ceo)">9 DEC · 16:40</p>
         <h2>A coder report crashed the run</h2>
-        <p style="margin:0 0 12px"><span class="pill" style="background:#fdecec;color:#c92a2a">Fixed · not tested</span></p>
+        <p style="margin:0 0 12px"><span class="pill" style="background:var(--dash-bg);color:var(--dash)">Fixed · tested</span></p>
         <ul>
           <li>On issue #16 the coder asked for feedback but gave no questions, so the factory dropped its work</li>
-          <li>Now that report counts as done, and the validator judges the work. Committed <code>64fe708</code></li>
-          <li>It had no shell, so it couldn't run the checks. Its own loop should undo the change if they fail</li>
+          <li>CEO ensures correct label is put on coder's work</li>
         </ul>
       </div>
     </div>
@@ -761,39 +743,18 @@
   <div class="foot"><span></span><span class="n"></span></div>
 </section>
 
-<!-- ============ 13. PEOPLE, CEO, DASHBOARD ============ -->
+<!-- ============ WHAT PEOPLE DO ============ -->
 <section class="slide">
-  <h1>Who watches what</h1>
-  <div class="cols" style="grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
-    <div class="card" style="background:#fff1e8;border-color:#d9480f">
-      <h2 style="color:#d9480f">People</h2>
-      <ul>
-        <li>Write the requirements in OpenSpec and slice them into issues</li>
-        <li>Add <code>ready-for-agent</code></li>
-        <li>Review the PR and comment; the loop acts on it</li>
-        <li>Open the Cloudflare preview on a real phone</li>
-        <li><b>Merge.</b> The factory never does.</li>
-        <li>Turn the factory on and off</li>
-      </ul>
-    </div>
-    <div class="card" style="background:#fdf4e3;border-color:#b7791f">
-      <h2 style="color:#b7791f">CEO agent <span class="pill" style="background:#fff;color:#b7791f">PR #5</span></h2>
-      <ul>
-        <li>Watches the factory: checks every 15 min, and 30 s after each job</li>
-        <li>Fixes the <i>factory's</i> code, never picnic's: one problem per change, at most one change an hour</li>
-      </ul>
-    </div>
-    <div class="card" style="background:#e6f4ec;border-color:#2f855a">
-      <h2 style="color:#2f855a">Dashboard</h2>
-      <ul>
-        <li><code>npm run watch</code> in a terminal, or <code>:4870</code> in a browser</li>
-        <li>Off / idle / working, and the switch</li>
-        <li>The current job: step, round, time, a live feed</li>
-        <li>Every agent: role, context bar, turns, cost</li>
-        <li>The team's other Claude sessions on the box</li>
-        <li>The queue, finished jobs, the CEO's last verdict</li>
-      </ul>
-    </div>
+  <h1>What do people actually do?</h1>
+  <div class="body">
+    <ul class="doing">
+      <li>Write the requirements in OpenSpec</li>
+      <li>Add <code>ready-for-agent</code></li>
+      <li>Review the PR</li>
+      <li>Open the Cloudflare preview</li>
+      <li>Merge</li>
+      <li>Turn the factory on and off</li>
+    </ul>
   </div>
   <div class="foot"><span></span><span class="n"></span></div>
 </section>
