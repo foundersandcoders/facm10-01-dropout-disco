@@ -1,0 +1,1320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picnic and the Factory</title>
+<style>
+  :root {
+    --bg: #eef0f3;
+    --slide: #ffffff;
+    --ink: #1c2230;
+    --muted: #5b6475;
+    --line: #8a93a5;
+    --box: #f6f7f9;
+    --border: #c9ced8;
+    --human: #d9480f;   --human-bg: #fff1e8;
+    --gh: #24292f;      --gh-bg: #eef0f3;
+    --build: #1c64c8;   --build-bg: #e7f0fd;
+    --review: #7a3fc4;  --review-bg: #f2eafc;
+    --ceo: #b7791f;     --ceo-bg: #fdf4e3;
+    --dash: #2f855a;    --dash-bg: #e6f4ec;
+    --cf: #e8590c;      --cf-bg: #fff0e6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .deck { position: fixed; inset: 0; display: grid; place-items: center; }
+  .slide { display: none; width: 1280px; height: 720px; background: var(--slide);
+    border-radius: 14px; box-shadow: 0 10px 40px rgba(20,30,50,.12);
+    padding: 36px 48px 28px; transform-origin: center center; position: absolute;
+    flex-direction: column; }
+  .slide.active { display: flex; }
+  h1 { font-size: 34px; margin: 0 0 4px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 17px; margin: 0 0 14px; }
+  svg { width: 100%; flex: 1; min-height: 0; }
+  svg text { font-family: inherit; fill: var(--ink); }
+  .t { font-size: 15px; font-weight: 600; }
+  .s { font-size: 12.5px; fill: var(--muted); }
+  .lbl { font-size: 12px; fill: var(--muted); }
+  .cap { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+  .foot { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .nav { position: fixed; bottom: 14px; right: 18px; display: flex; gap: 8px; }
+  .nav button { border: 1px solid var(--border); background: #fff; border-radius: 8px;
+    padding: 6px 12px; font-size: 14px; cursor: pointer; color: var(--ink); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  .card { border: 1px solid var(--border); border-radius: 12px; padding: 18px 22px; background: var(--box); }
+  .card h2 { margin: 0 0 10px; font-size: 20px; }
+  .card ul { margin: 0; padding-left: 20px; line-height: 1.55; font-size: 16px; }
+  .card li { margin-bottom: 4px; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; margin-right: 6px; }
+  code { font-size: .92em; background: #eceef2; padding: 1px 5px; border-radius: 4px; }
+
+  /* Additions for the project slides. The factory slides use only the rules above. */
+  .body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+  .g { display: grid; gap: 20px; align-items: stretch; }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .card p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
+  .card .k { font-size: 12px; font-weight: 700; letter-spacing: .08em; margin: 0 0 6px; }
+  .chip { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+    background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 2px 7px; margin: 0 4px 6px 0; }
+  .tbl { border-collapse: collapse; width: 100%; font-size: 15px; }
+  .tbl td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; line-height: 1.35; }
+  .tbl td:first-child { font-weight: 700; width: 34px; color: var(--muted); }
+  .tbl td:nth-child(2) { font-weight: 600; width: 150px; }
+  .tbl tr.on td { background: var(--dash-bg); }
+  .tbl tr.on td:first-child { color: var(--dash); }
+  .note { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 16px; font-size: 15px; line-height: 1.45; color: var(--muted); }
+  .note b { color: var(--ink); }
+  .card p.big { font-size: 52px; color: var(--ink); font-weight: 700; letter-spacing: -.02em; line-height: 1; margin: 0 0 6px; }
+  pre { margin: 0; background: #1c2230; color: #e8ecf3; border-radius: 12px; padding: 18px 22px; font-size: 13.5px;
+    line-height: 1.5; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; }
+  pre .c { color: #8a93a5; }
+  .phone { margin: 0; border: 2px solid var(--gh); border-radius: 24px; overflow: hidden; aspect-ratio: 390 / 826; background: #f7f6f1; }
+  .phone img { display: block; width: 102.2%; max-width: none; }
+  .m { font-size: 14.5px; fill: var(--muted); }
+  .slide > .foot { margin-top: auto; padding-top: 6px; }
+
+  @page { size: 1280px 720px; margin: 0; }
+  @media print {
+    body { background: #fff; }
+    .deck { position: static; display: block; }
+    .slide { display: flex !important; position: relative; transform: none !important;
+      box-shadow: none; page-break-after: always; margin: 0 auto; }
+    .nav { display: none; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7485"/>
+    </marker>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/>
+    </marker>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1c64c8"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b7791f"/>
+    </marker>
+  </defs>
+</svg>
+
+<div class="deck">
+
+<!-- ============ 1. TITLE ============ -->
+<section class="slide">
+  <div class="body">
+    <p class="cap" style="color:var(--muted);margin:0">FACM10 · DROPOUT DISCO · PROJECT 1</p>
+    <h1 style="font-size:58px;line-height:1.08;margin:0">Picnic, and the factory<br>that builds it</h1>
+    <p class="sub" style="font-size:21px;max-width:880px;margin:0 0 18px">How we planned a product so that agents can build it, what the factory does today, and where we want to take it.</p>
+    <div class="g g4">
+      <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
+        <p class="k" style="color:var(--dash)">PART 1</p>
+        <h2>The product repo</h2>
+        <p>Two repos, the product, the guidance files, the specs, the tickets, the labels, and the time limits.</p>
+      </div>
+      <div class="card" style="background:var(--build-bg);border-color:var(--build)">
+        <p class="k" style="color:var(--build)">PART 2</p>
+        <h2>The factory</h2>
+        <p>The build loop, the review loop, and who watches what.</p>
+      </div>
+      <div class="card" style="background:var(--human-bg);border-color:var(--human)">
+        <p class="k" style="color:var(--human)">PART 3</p>
+        <h2>Where we got to</h2>
+        <p>The first issue that the factory delivered, and what we learned.</p>
+      </div>
+      <div class="card" style="background:var(--review-bg);border-color:var(--review)">
+        <p class="k" style="color:var(--review)">PART 4</p>
+        <h2>Ideas for the future</h2>
+        <p>A GitHub bot, work that starts in chat, a lights-off factory, and costs.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>things-we-share/picnic · foundersandcoders/facm10-01-dropout-disco</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 2. TWO REPOS ============ -->
+<section class="slide">
+  <h1>Two repos, one seam</h1>
+  <p class="sub">The product repo says what to build and how to check it. The factory decides when work starts and which agent does it. They meet only on GitHub.</p>
+  <svg viewBox="0 0 1184 548">
+    <!-- PRODUCT -->
+    <rect x="8" y="8" width="380" height="372" rx="12" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text class="cap" x="26" y="36" style="fill:#2f855a">PRODUCT REPO · things-we-share/picnic</text>
+    <text class="t" x="26" y="66" style="font-size:19px">What to build, and how to check it</text>
+    <g>
+      <rect x="22" y="86" width="352" height="50" rx="8" fill="#fff" stroke="#c9ced8"/>
+      <text class="t" x="36" y="107">OpenSpec</text>
+      <text class="s" x="36" y="125">the requirements and their scenarios</text>
+      <rect x="22" y="142" width="352" height="50" rx="8" fill="#fff" stroke="#c9ced8"/>
+      <text class="t" x="36" y="163">PRODUCT.md · GLOSSARY.md</text>
+      <text class="s" x="36" y="181">the product decisions and the product words</text>
+      <rect x="22" y="198" width="352" height="50" rx="8" fill="#fff" stroke="#c9ced8"/>
+      <text class="t" x="36" y="219" style="font-size:14px">ARCHITECTURE.md · CODING_STANDARDS.md</text>
+      <text class="s" x="36" y="237">the stack and the rules</text>
+      <rect x="22" y="254" width="352" height="50" rx="8" fill="#fff" stroke="#c9ced8"/>
+      <text class="t" x="36" y="275">The app code and its checks</text>
+      <text class="s" x="36" y="293">pnpm check · pnpm test:e2e</text>
+      <rect x="22" y="310" width="352" height="50" rx="8" fill="#fff" stroke="#c9ced8"/>
+      <text class="t" x="36" y="331">AGENTS.md and the skills</text>
+      <text class="s" x="36" y="349">the start point for any agent</text>
+    </g>
+
+    <!-- SEAM -->
+    <rect x="440" y="60" width="304" height="250" rx="12" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
+    <text class="cap" x="458" y="88" style="fill:#24292f">THE SEAM · GITHUB</text>
+    <rect x="454" y="102" width="276" height="58" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="468" y="126">Issues</text>
+    <text class="s" x="468" y="146">one result each, linked to a spec</text>
+    <rect x="454" y="168" width="276" height="58" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="468" y="192">Labels</text>
+    <text class="s" x="468" y="212">instructions for agents, status for people</text>
+    <rect x="454" y="234" width="276" height="58" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="468" y="258">Pull requests</text>
+    <text class="s" x="468" y="278">the work, with evidence, for review</text>
+    <text class="lbl" x="592" y="336" text-anchor="middle">top arrows: people publish an issue, the factory takes it</text>
+    <text class="lbl" x="592" y="354" text-anchor="middle">bottom arrows: the factory opens a PR, a person merges it</text>
+
+    <!-- FACTORY -->
+    <rect x="796" y="8" width="380" height="372" rx="12" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="cap" x="814" y="36" style="fill:#1c64c8">FACTORY REPO · facm10-01-dropout-disco</text>
+    <text class="t" x="814" y="66" style="font-size:19px">When work starts, and who does it</text>
+    <g>
+      <rect x="810" y="86" width="352" height="50" rx="8" fill="#fff" stroke="#c9ced8"/>
+      <text class="t" x="824" y="107">Pickup</text>
+      <text class="s" x="824" y="125">takes the next ready issue, one job at a time</text>
+      <rect x="810" y="142" width="352" height="50" rx="8" fill="#fff" stroke="#c9ced8"/>
+      <text class="t" x="824" y="163">Agents</text>
+      <text class="s" x="824" y="181">coder, validator, reviewer, fixer</text>
+      <rect x="810" y="198" width="352" height="50" rx="8" fill="#fff" stroke="#c9ced8"/>
+      <text class="t" x="824" y="219">Limits</text>
+      <text class="s" x="824" y="237">rounds, retries, timeouts</text>
+      <rect x="810" y="254" width="352" height="50" rx="8" fill="#fff" stroke="#c9ced8"/>
+      <text class="t" x="824" y="275">Run logs and the dashboard</text>
+      <text class="s" x="824" y="293">every prompt and report is saved</text>
+      <rect x="810" y="310" width="352" height="50" rx="8" fill="#fff" stroke="#c9ced8"/>
+      <text class="t" x="824" y="331">Credentials and safety</text>
+      <text class="s" x="824" y="349">the agents get no GitHub login</text>
+    </g>
+
+    <g fill="none" stroke-width="1.8">
+      <path d="M388 131 H436" stroke="#d9480f" marker-end="url(#ah)"/>
+      <path d="M744 131 H792" stroke="#6b7485" marker-end="url(#a)"/>
+      <path d="M796 263 H748" stroke="#6b7485" marker-end="url(#a)"/>
+      <path d="M440 263 H392" stroke="#d9480f" marker-end="url(#ah)"/>
+    </g>
+
+    <rect x="8" y="404" width="576" height="130" rx="10" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text class="t" x="28" y="434" style="font-size:17px">The test of the split</text>
+    <text class="m" x="28" y="462">A teammate can deliver the same issue from a laptop,</text>
+    <text class="m" x="28" y="484">with only the product repo and its guidance.</text>
+    <text class="m" x="28" y="506">The factory adds no product rules. Picnic's rules win.</text>
+
+    <rect x="600" y="404" width="576" height="130" rx="10" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text class="t" x="620" y="434" style="font-size:17px">Why we split them</text>
+    <text class="m" x="620" y="462">Each side can change without the other.</text>
+    <text class="m" x="620" y="484">The product can move to a better factory.</text>
+    <text class="m" x="620" y="506">The factory can build a different product.</text>
+  </svg>
+  <div class="foot"><span><span class="pill" style="background:#fff1e8;color:#d9480f">orange arrows</span>a person acts</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 3. THE PRODUCT ============ -->
+<section class="slide">
+  <h1>The product: Picnic</h1>
+  <p class="sub">A packing list for an event or a group trip. We chose a simple product on purpose.</p>
+  <div class="body">
+    <div class="g" style="grid-template-columns: 1fr 1fr 250px;">
+      <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
+        <h2 style="color:var(--dash)">What it does</h2>
+        <ul>
+          <li>A person creates a list for one occasion, such as "Festival weekend"</li>
+          <li>They add items and put them in categories</li>
+          <li>They tap an item to mark it Done when it is in the bag</li>
+          <li>A filter shows what is still To do</li>
+          <li>The list stays on the phone. There is no account.</li>
+          <li><b>Later stages:</b> a group plans one list together, and uses what its members already own</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>Why a simple product</h2>
+        <ul>
+          <li>It is close to a TODO list, which is a standard coding challenge. Agents know the pattern.</li>
+          <li>It is a product that we want to exist. An earlier product plan and spec gave us a start.</li>
+          <li>The product is low risk. A problem then points to the factory or the process.</li>
+          <li>It is still real work: saved data, data versions, releases, and rollback.</li>
+        </ul>
+      </div>
+      <svg viewBox="0 0 250 440" style="flex:none">
+        <rect x="14" y="6" width="222" height="428" rx="28" fill="#fff" stroke="#24292f" stroke-width="2"/>
+        <rect x="95" y="16" width="60" height="8" rx="4" fill="#c9ced8"/>
+        <text class="t" x="32" y="62" style="font-size:17px">Festival weekend</text>
+        <rect x="32" y="96" width="40" height="24" rx="12" fill="#2f855a"/>
+        <text x="52" y="112" text-anchor="middle" style="font-size:12px;font-weight:600;fill:#fff">All</text>
+        <rect x="78" y="96" width="56" height="24" rx="12" fill="#f6f7f9" stroke="#c9ced8"/>
+        <text class="s" x="106" y="112" text-anchor="middle">To do</text>
+        <rect x="140" y="96" width="52" height="24" rx="12" fill="#f6f7f9" stroke="#c9ced8"/>
+        <text class="s" x="166" y="112" text-anchor="middle">Done</text>
+
+        <text class="cap" x="32" y="150" style="fill:#5b6475">SHELTER</text>
+        <rect x="32" y="162" width="18" height="18" rx="5" fill="#2f855a"/>
+        <path d="M36 171 l4 4 l7 -8" fill="none" stroke="#fff" stroke-width="2"/>
+        <text class="m" x="60" y="176" style="text-decoration:line-through">Tent</text>
+        <rect x="32" y="192" width="18" height="18" rx="5" fill="#fff" stroke="#8a93a5" stroke-width="1.5"/>
+        <text x="60" y="206" style="font-size:14.5px">Sleeping bag</text>
+
+        <text class="cap" x="32" y="244" style="fill:#5b6475">COOKING</text>
+        <rect x="32" y="256" width="18" height="18" rx="5" fill="#2f855a"/>
+        <path d="M36 265 l4 4 l7 -8" fill="none" stroke="#fff" stroke-width="2"/>
+        <text class="m" x="60" y="270" style="text-decoration:line-through">Gas stove</text>
+        <rect x="32" y="286" width="18" height="18" rx="5" fill="#fff" stroke="#8a93a5" stroke-width="1.5"/>
+        <text x="60" y="300" style="font-size:14.5px">Gas canisters</text>
+
+        <text class="cap" x="32" y="338" style="fill:#5b6475">NO CATEGORY</text>
+        <rect x="32" y="350" width="18" height="18" rx="5" fill="#fff" stroke="#8a93a5" stroke-width="1.5"/>
+        <text x="60" y="364" style="font-size:14.5px">Phone charger</text>
+        <text class="lbl" x="125" y="416" text-anchor="middle">a sketch, not the real screen</text>
+      </svg>
+    </div>
+  </div>
+  <div class="foot"><span>PRODUCT.md · MISSION.md · docs/references/legacy/</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 4. GUIDANCE FILES ============ -->
+<section class="slide">
+  <h1>The files that guide every agent</h1>
+  <p class="sub">The product and technical files came from interviews: an agent asked the questions, and we made the decisions. If a tool can enforce a rule, the rule lives in the tool's config.</p>
+  <div class="body">
+    <div class="g g3">
+      <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
+        <h2 style="color:var(--dash)">Product decisions</h2>
+        <ul>
+          <li><code>MISSION.md</code><br>Why the company exists: share first, buy new last.</li>
+          <li><code>PRODUCT.md</code><br>The roadmap, the Stage 1 checklist, the first build, and the promises that later stages must keep.</li>
+          <li><code>GLOSSARY.md</code><br>One word for each idea: List, Item, Category, To do, Done.</li>
+        </ul>
+      </div>
+      <div class="card" style="background:var(--build-bg);border-color:var(--build)">
+        <h2 style="color:var(--build)">Tech stack and standards</h2>
+        <ul>
+          <li><code>ARCHITECTURE.md</code><br>The stack and the structure, with one reason for each decision. The saved list and its version rules.</li>
+          <li><code>CODING_STANDARDS.md</code><br>Nine rules, the five tests to have, the commands, and the merge rule.</li>
+          <li>Tool configs and CI<br>Strict TypeScript, Oxlint, Oxfmt, and one CI job.</li>
+        </ul>
+      </div>
+      <div class="card" style="background:var(--review-bg);border-color:var(--review)">
+        <h2 style="color:var(--review)">Guidance for agents</h2>
+        <ul>
+          <li><code>AGENTS.md</code><br>The start point for Codex, Claude Code, or any other agent. It points to all the other files.</li>
+          <li><code>docs/agents/</code><br>The tracker rules and the planning tools.</li>
+          <li><code>.agents/skills/</code><br>16 shared skills. One copy serves every agent.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note"><b>The order we wrote them in:</b> mission interview (25 Nov) → product interview (1 Dec) → technical interview (2 Dec) → foundation build → first spec. Each step ran in its own chat and read the files from the step before.</div>
+  </div>
+  <div class="foot"><span>things-we-share/picnic, repository root</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 5. OPENSPEC ============ -->
+<section class="slide">
+  <h1>OpenSpec holds the living requirements</h1>
+  <p class="sub">A change proposes requirements. When the change is delivered, its requirements join the living specs. The specs do not depend on the code or on the factory.</p>
+  <svg viewBox="0 0 1184 540">
+    <!-- change -->
+    <rect x="24" y="14" width="316" height="236" rx="12" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="cap" x="42" y="40" style="fill:#1c64c8">ONE CHANGE · openspec/changes/&lt;id&gt;/</text>
+    <rect x="38" y="54" width="288" height="42" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="52" y="72">proposal.md</text><text class="s" x="52" y="88">why, and what changes</text>
+    <rect x="38" y="102" width="288" height="42" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="52" y="120">design.md</text><text class="s" x="52" y="136">the technical choices</text>
+    <rect x="38" y="150" width="288" height="42" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="52" y="168">specs/</text><text class="s" x="52" y="184">requirements and scenarios</text>
+    <rect x="38" y="198" width="288" height="42" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="52" y="216">tasks.md</text><text class="s" x="52" y="232">the checklist</text>
+
+    <path d="M340 132 H438" fill="none" stroke="#6b7485" stroke-width="1.8" marker-end="url(#a)"/>
+    <text class="lbl" x="390" y="118" text-anchor="middle">archive when</text>
+    <text class="lbl" x="390" y="152" text-anchor="middle">delivered</text>
+
+    <!-- living specs -->
+    <rect x="442" y="14" width="300" height="236" rx="12" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text class="cap" x="460" y="40" style="fill:#2f855a">THE LIVING SPECS · openspec/specs/</text>
+    <text class="t" x="460" y="76" style="font-size:19px">Every requirement that</text>
+    <text class="t" x="460" y="100" style="font-size:19px">the product has today</text>
+    <text class="m" x="460" y="138">One file for each capability</text>
+    <text class="m" x="460" y="162">Grows with each archived change</text>
+    <text class="m" x="460" y="186">Plain Markdown, kept in git</text>
+    <text class="m" x="460" y="210">People approve it. Agents read it.</text>
+
+    <!-- example -->
+    <rect x="800" y="14" width="360" height="236" rx="12" fill="#fff" stroke="#c9ced8"/>
+    <text class="cap" x="818" y="40" style="fill:#5b6475">ONE REQUIREMENT, FROM list-items</text>
+    <text class="t" x="818" y="72" style="font-size:17px">Add an item</text>
+    <text class="s" x="818" y="96">Picnic SHALL let a person add an item to a list.</text>
+    <text class="s" x="818" y="114">The item name is required. The category is optional.</text>
+    <text class="t" x="818" y="150" style="font-size:13px">Scenario: Add an item with no category</text>
+    <text class="s" x="818" y="174"><tspan font-weight="700">WHEN</tspan> the person adds "Phone charger"</text>
+    <text class="s" x="818" y="192">and gives no category</text>
+    <text class="s" x="818" y="214"><tspan font-weight="700">THEN</tspan> the list shows "Phone charger"</text>
+    <text class="s" x="818" y="232">in the "No category" group</text>
+
+    <!-- what the specs can drive -->
+    <g fill="none" stroke="#6b7485" stroke-width="1.8">
+      <path d="M592 250 V336" marker-end="url(#a)"/>
+      <path d="M592 296 H200 V336" marker-end="url(#a)"/>
+      <path d="M592 296 H984 V336" marker-end="url(#a)"/>
+    </g>
+    <rect x="40" y="340" width="320" height="84" rx="10" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text class="t" x="60" y="372" style="font-size:17px">This codebase</text>
+    <text class="m" x="60" y="398">Vite, React, and TypeScript today</text>
+    <rect x="432" y="340" width="320" height="84" rx="10" fill="#fdf4e3" stroke="#b7791f" stroke-width="1.6"/>
+    <text class="t" x="452" y="372" style="font-size:17px">A new tech stack</text>
+    <text class="m" x="452" y="398">Build it again from the same specs</text>
+    <rect x="824" y="340" width="320" height="84" rx="10" fill="#fdf4e3" stroke="#b7791f" stroke-width="1.6"/>
+    <text class="t" x="844" y="372" style="font-size:17px">A better factory</text>
+    <text class="m" x="844" y="398">The same specs, with new builders</text>
+
+    <text x="592" y="482" text-anchor="middle" style="font-size:24px;font-weight:700">We can rebuild on a new stack, or with a better factory.</text>
+    <text class="m" x="592" y="512" text-anchor="middle">The specs are the asset that lasts. The code is one way to meet them.</text>
+  </svg>
+  <div class="foot"><span>Today: one active change, <code>add-first-build-personal-list</code>. It joins <code>openspec/specs/</code> when the first build is verified.</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 6. SIX STAGES ============ -->
+<section class="slide">
+  <h1>Six stages, and one of them specced</h1>
+  <p class="sub">The roadmap names six release stages in one line each. We wrote full requirements only for the first build of Stage 1.</p>
+  <div class="body">
+    <div class="g" style="grid-template-columns: 1.2fr 1fr;">
+      <div>
+        <table class="tbl">
+          <tr class="on"><td>1</td><td>Personal lists</td><td>One person plans and packs on a phone, with no account</td></tr>
+          <tr><td>2</td><td>Group lists</td><td>A group edits one list together, and it works offline</td></tr>
+          <tr><td>3</td><td>Sharing</td><td>Share a link, set who can do what, volunteer to bring items</td></tr>
+          <tr><td>4</td><td>Costs and export</td><td>See what items cost, and export the list</td></tr>
+          <tr><td>5</td><td>Accounts</td><td>Sign in, and find saved lists on every device</td></tr>
+          <tr><td>6</td><td>Inventories</td><td>Record what you own, and match it to list items</td></tr>
+        </table>
+        <div class="note" style="margin-top:16px"><b>Later stages still guide choices today.</b> For example, an item ID never changes, so a personal list can become a group list in Stage 2 without a copy.</div>
+      </div>
+      <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
+        <h2 style="color:var(--dash)">The first build of Stage 1</h2>
+        <p style="color:var(--ink);margin-bottom:8px">One tester plans and packs one real trip on a phone.</p>
+        <ul style="font-size:15px;line-height:1.45">
+          <li>Open Picnic from a link. We can release and roll back.</li>
+          <li>Create a list with a name</li>
+          <li>Add items, each with an optional category</li>
+          <li>Tap an item to switch To do and Done</li>
+          <li>Filter by All, To do, or Done</li>
+          <li>Close the browser and find the list days later</li>
+          <li>Delete an item, with Undo</li>
+          <li>Each saved list records its data version</li>
+        </ul>
+        <p style="margin-top:12px;color:var(--ink)"><b>4</b> capabilities · <b>28</b> requirements · <b>67</b> scenarios · <b>14</b> tasks</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>PRODUCT.md · openspec/changes/add-first-build-personal-list/</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 7. SPEC TO TICKETS ============ -->
+<section class="slide">
+  <h1>From the spec to tickets</h1>
+  <p class="sub">Matt Pocock's <code>to-tickets</code> skill drafts the breakdown. We chose small issues, so that we could watch the factory work many times.</p>
+  <svg viewBox="0 0 1184 540">
+    <!-- top flow -->
+    <rect x="8" y="10" width="250" height="64" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text class="t" x="24" y="37">Accepted OpenSpec change</text>
+    <text class="s" x="24" y="57">a person approved this revision</text>
+    <rect x="316" y="10" width="250" height="64" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="t" x="332" y="37">to-tickets skill</text>
+    <text class="s" x="332" y="57">an agent drafts a table of issues</text>
+    <rect x="624" y="10" width="250" height="64" rx="10" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <text class="t" x="640" y="37">A person approves the draft</text>
+    <text class="s" x="640" y="57">every scenario has an owner</text>
+    <rect x="932" y="10" width="244" height="64" rx="10" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
+    <text class="t" x="948" y="37">13 GitHub issues</text>
+    <text class="s" x="948" y="57">milestone: First build</text>
+    <g fill="none" stroke="#6b7485" stroke-width="1.8">
+      <path d="M258 42 H312" marker-end="url(#a)"/>
+      <path d="M566 42 H620" marker-end="url(#a)"/>
+      <path d="M874 42 H928" marker-end="url(#a)"/>
+    </g>
+
+    <text class="cap" x="8" y="118" style="fill:#5b6475">THE 13 ISSUES AND THEIR BLOCKERS · an arrow means "must close first"</text>
+
+    <!-- edges -->
+    <g fill="none" stroke="#8a93a5" stroke-width="1.4">
+      <path d="M148 272 L176 242" marker-end="url(#a)"/>
+      <path d="M148 272 L176 322" marker-end="url(#a)"/>
+      <path d="M320 242 H348" marker-end="url(#a)"/>
+      <path d="M492 242 L520 182" marker-end="url(#a)"/>
+      <path d="M492 242 H520" marker-end="url(#a)"/>
+      <path d="M492 242 L520 322" marker-end="url(#a)"/>
+      <path d="M664 182 H692" marker-end="url(#a)"/>
+      <path d="M664 242 L692 190" marker-end="url(#a)"/>
+      <path d="M664 182 L692 234" marker-end="url(#a)"/>
+      <path d="M664 242 H692" marker-end="url(#a)"/>
+      <path d="M664 322 H864" marker-end="url(#a)"/>
+      <path d="M836 182 L866 300" marker-end="url(#a)"/>
+      <path d="M836 242 H1036" marker-end="url(#a)"/>
+      <path d="M1008 322 H1036" marker-end="url(#a)"/>
+      <path d="M1110 300 V268" marker-end="url(#a)"/>
+    </g>
+
+    <!-- nodes: 140 x 44 -->
+    <g>
+      <rect x="8" y="150" width="140" height="44" rx="8" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+      <text class="t" x="18" y="168" style="font-size:13px">#4 Release ID</text><text class="s" x="18" y="185" style="font-size:11.5px">closed · PR #18</text>
+      <rect x="8" y="250" width="140" height="44" rx="8" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+      <text class="t" x="18" y="268" style="font-size:13px">#5 Create a list</text><text class="s" x="18" y="285" style="font-size:11.5px">PR #20 is open</text>
+
+      <rect x="180" y="220" width="140" height="44" rx="8" fill="#fff" stroke="#8a93a5"/>
+      <text class="t" x="190" y="238" style="font-size:13px">#17 Other tabs</text><text class="s" x="190" y="255" style="font-size:11.5px">show new lists</text>
+      <rect x="180" y="300" width="140" height="44" rx="8" fill="#fff" stroke="#8a93a5"/>
+      <text class="t" x="190" y="318" style="font-size:13px">#16 Unreadable list</text><text class="s" x="190" y="335" style="font-size:11.5px">explain why</text>
+
+      <rect x="352" y="220" width="140" height="44" rx="8" fill="#fff" stroke="#8a93a5"/>
+      <text class="t" x="362" y="238" style="font-size:13px">#6 Add an item</text><text class="s" x="362" y="255" style="font-size:11.5px">and reopen the list</text>
+
+      <rect x="524" y="160" width="140" height="44" rx="8" fill="#fff" stroke="#8a93a5"/>
+      <text class="t" x="534" y="178" style="font-size:13px">#8 To do / Done</text><text class="s" x="534" y="195" style="font-size:11.5px">tap to switch</text>
+      <rect x="524" y="220" width="140" height="44" rx="8" fill="#fff" stroke="#8a93a5"/>
+      <text class="t" x="534" y="238" style="font-size:13px">#9 Categories</text><text class="s" x="534" y="255" style="font-size:11.5px">choose when adding</text>
+      <rect x="524" y="300" width="140" height="44" rx="8" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+      <text class="t" x="534" y="318" style="font-size:13px">#7 Tone and style</text><text class="s" x="534" y="335" style="font-size:11.5px">needs-human:design</text>
+
+      <rect x="696" y="160" width="140" height="44" rx="8" fill="#fff" stroke="#8a93a5"/>
+      <text class="t" x="706" y="178" style="font-size:13px">#10 Filters</text><text class="s" x="706" y="195" style="font-size:11.5px">All, To do, Done</text>
+      <rect x="696" y="220" width="140" height="44" rx="8" fill="#fff" stroke="#8a93a5"/>
+      <text class="t" x="706" y="238" style="font-size:13px">#11 Delete, undo</text><text class="s" x="706" y="255" style="font-size:11.5px">same state and place</text>
+
+      <rect x="868" y="300" width="140" height="44" rx="8" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+      <text class="t" x="878" y="318" style="font-size:13px">#12 Phone review</text><text class="s" x="878" y="335" style="font-size:11.5px">needs-human:design</text>
+
+      <rect x="1040" y="220" width="140" height="44" rx="8" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+      <text class="t" x="1050" y="238" style="font-size:13px">#14 Release check</text><text class="s" x="1050" y="255" style="font-size:11.5px">needs-human:rollback</text>
+      <rect x="1040" y="300" width="140" height="44" rx="8" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+      <text class="t" x="1050" y="318" style="font-size:13px">#13 Phone checks</text><text class="s" x="1050" y="335" style="font-size:11.5px">before the last merge</text>
+    </g>
+    <text class="lbl" x="8" y="378">Green: delivered · blue: in review · white: for an agent · orange: a person must act · #13 also waits for #4 and #16</text>
+
+    <rect x="8" y="402" width="576" height="130" rx="10" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text class="t" x="28" y="432" style="font-size:17px">Each issue</text>
+    <text class="m" x="28" y="460">Starts with a link to its spec and the reviewed commit</text>
+    <text class="m" x="28" y="482">Gives one result that a reviewer can try on a phone</text>
+    <text class="m" x="28" y="504">Lists its acceptance checks and its blockers</text>
+
+    <rect x="600" y="402" width="576" height="130" rx="10" fill="#fdf4e3" stroke="#b7791f" stroke-width="1.6"/>
+    <text class="t" x="620" y="432" style="font-size:17px">GitHub Issues is one way to track the work</text>
+    <text class="m" x="620" y="460">Only docs/agents/issue-tracker.md names the tracker.</text>
+    <text class="m" x="620" y="482">Linear or Beads could hold the same tasks.</text>
+    <text class="m" x="620" y="504">So could the spec's own tasks.md checklist.</text>
+  </svg>
+  <div class="foot"><span>.agents/skills/to-tickets · docs/agents/issue-tracker.md</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 8. LABELS ============ -->
+<section class="slide">
+  <h1>Labels are the protocol</h1>
+  <p class="sub">A label passes an instruction to an agent, or shows a status to a person. GitHub holds all the state, so the factory needs no database.</p>
+  <div class="body">
+    <div class="g g3">
+      <div class="card" style="background:var(--human-bg);border-color:var(--human)">
+        <p class="k" style="color:var(--human)">PERSON → FACTORY</p>
+        <h2>Pickup</h2>
+        <div><span class="chip">ready-for-agent</span></div>
+        <p>A person adds <b>ready-for-agent</b> when the issue has enough information. The factory takes it only when every blocker is closed.</p>
+      </div>
+      <div class="card" style="background:var(--build-bg);border-color:var(--build)">
+        <p class="k" style="color:var(--build)">FACTORY → PEOPLE</p>
+        <h2>Factory status</h2>
+        <div><span class="chip">factory:in-progress</span><span class="chip">factory:needs-feedback</span><span class="chip">factory:changes-requested</span><span class="chip">blocked</span><span class="chip">factory:review</span></div>
+        <p><b>needs-feedback</b> means: answer its questions in the issue. <b>blocked</b> shows why the factory waits. A person adds <b>factory:review</b> to ask for another review.</p>
+      </div>
+      <div class="card" style="background:var(--human-bg);border-color:var(--human)">
+        <p class="k" style="color:var(--human)">AGENT → A NAMED ROLE</p>
+        <h2>Human handoff</h2>
+        <div><span class="chip">needs-human:design</span><span class="chip">:peer-review</span><span class="chip">:product</span><span class="chip">:legal</span><span class="chip">:privacy</span><span class="chip">:security</span><span class="chip">:rollback</span></div>
+        <p>One action that only a person can take. The issue says what to do and what evidence to record.</p>
+      </div>
+    </div>
+    <div class="g" style="grid-template-columns: 1.6fr 1fr;">
+      <div class="card">
+        <p class="k" style="color:var(--muted)">PLANNER → FACTORY</p>
+        <h2>Routing</h2>
+        <div><span class="chip">priority:urgent</span><span class="chip">:high</span><span class="chip">:normal</span><span class="chip">:low</span> &nbsp; <span class="chip">size:small</span><span class="chip">:medium</span><span class="chip">:large</span> &nbsp; <span class="chip">complexity:low</span><span class="chip">:medium</span><span class="chip">:high</span></div>
+        <p>The rule: priority sets the pickup order, and size and complexity can set the route and the model. <b>Today the factory does not read these labels.</b> It takes the lowest issue number.</p>
+      </div>
+      <div class="card" style="background:var(--review-bg);border-color:var(--review)">
+        <p class="k" style="color:var(--review)">ON PULL REQUESTS</p>
+        <h2>Merge gates</h2>
+        <div><span class="chip">review:data-store</span><span class="chip">review:schema</span><span class="chip">review:dependency</span><span class="chip">merge:hold</span></div>
+        <p>Each one pauses a merge until a maintainer approves.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>docs/agents/issue-tracker.md · <code>blocked</code> and <code>factory:changes-requested</code> come from the open factory PR #5 stack</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 9. SMALL AND FAST ============ -->
+<section class="slide">
+  <h1>Small and fast from day one</h1>
+  <p class="sub">Strict time limits on builds and checks keep each factory run cheap. We set the limits before the first feature, to avoid a factory cost horror story.</p>
+  <div class="body">
+    <div class="g g3">
+      <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
+        <p class="big" style="color:var(--dash)">30 s</p>
+        <h2>The local check</h2>
+        <p><code>pnpm check</code>: format, lint, typecheck, unit tests, and build.</p>
+      </div>
+      <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
+        <p class="big" style="color:var(--dash)">2 min</p>
+        <h2>CI, in one job</h2>
+        <p>The check and one browser test. It runs on pull requests only.</p>
+      </div>
+      <div class="card" style="background:var(--human-bg);border-color:var(--human)">
+        <p class="big" style="color:var(--human)">3 min</p>
+        <h2>The hard stop</h2>
+        <p>CI has <code>timeout-minutes: 3</code>. A change that breaks a limit fixes it in the same change.</p>
+      </div>
+    </div>
+    <div class="cols" style="align-items:stretch;gap:20px">
+      <div class="card">
+        <h2>The rules in the product repo</h2>
+        <ul style="font-size:15px;line-height:1.45">
+          <li>Fast checks first: format, lint, typecheck, then tests. Review comes last.</li>
+          <li>A docs-only change skips the code checks</li>
+          <li>A newer push cancels the older CI run</li>
+          <li>One browser test. No snapshot tests and no coverage target.</li>
+          <li>Turborepo runs a task again only when its files change</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>Why it matters for a factory</h2>
+        <ul style="font-size:15px;line-height:1.45">
+          <li>Every build round and every fix round runs the checks</li>
+          <li>One issue can use 3 build rounds and 3 fix rounds</li>
+          <li>A slow check multiplies into agent time and tokens</li>
+          <li>Static hosting on Cloudflare uses no CI minutes</li>
+          <li>The factory does one job at a time</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>CODING_STANDARDS.md, rule 9 · .github/workflows/ci.yml · these are the limits we set, not measured times</span><span class="n"></span></div>
+</section>
+
+<!-- ====== Slides 10 to 13 are the factory slides from docs/factory-slides.html, unchanged apart from the page numbers. ====== -->
+
+<!-- ============ 10. THE WHOLE FACTORY ============ -->
+<section class="slide">
+  <h1>The factory, end to end</h1>
+  <p class="sub">People write the issues and merge the PRs. In between, agents build, check and review the code, and GitHub holds all the state.</p>
+  <svg viewBox="0 0 1184 612">
+    <!-- PEOPLE -->
+    <rect x="8" y="100" width="158" height="330" rx="12" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <text class="cap" x="24" y="126" style="fill:#d9480f">PEOPLE</text>
+    <text class="t" x="24" y="150">The team</text>
+    <text class="s" x="24" y="180">write OpenSpec</text>
+    <text class="s" x="24" y="198">slice it into issues</text>
+    <text class="s" x="24" y="216">answer questions</text>
+    <text class="s" x="24" y="250">review PRs</text>
+    <text class="s" x="24" y="268">open the preview</text>
+    <text class="s" x="24" y="286">on a real phone</text>
+    <text class="s" x="24" y="304">merge</text>
+    <text class="s" x="24" y="338">switch the factory</text>
+    <text class="s" x="24" y="356">on and off</text>
+    <text class="s" x="24" y="390">approve CEO changes</text>
+    <text class="s" x="24" y="408">to safety rules</text>
+
+    <!-- GITHUB -->
+    <rect x="270" y="80" width="180" height="526" rx="12" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
+    <text class="cap" x="284" y="102" style="fill:#24292f">GITHUB · PICNIC</text>
+    <rect x="284" y="112" width="152" height="60" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="298" y="137">Issues</text>
+    <text class="s" x="298" y="157">labels hold the state</text>
+    <rect x="284" y="268" width="152" height="132" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="298" y="294">Pull requests</text>
+    <text class="s" x="298" y="314">factory/issue-&lt;n&gt;</text>
+    <text class="s" x="298" y="332">CI: check + e2e</text>
+    <text class="s" x="298" y="350">review comments</text>
+    <rect x="284" y="550" width="152" height="44" rx="8" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="298" y="577">main</text>
+
+    <!-- FACTORY -->
+    <rect x="500" y="80" width="450" height="380" rx="14" fill="none" stroke="#9aa3b5" stroke-dasharray="6 5" stroke-width="1.4"/>
+    <text class="cap" x="516" y="102" style="fill:#5b6475">THE FACTORY · runs on this box</text>
+    <text class="cap" x="640" y="134" style="fill:#1c64c8">BUILD LOOP · up to 3 rounds</text>
+    <rect x="520" y="146" width="120" height="60" rx="9" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.5"/>
+    <text class="t" x="534" y="172">Coder</text>
+    <text class="s" x="534" y="191">Claude Code</text>
+    <rect x="668" y="146" width="120" height="60" rx="9" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.5"/>
+    <text class="t" x="682" y="172">Checks</text>
+    <text class="s" x="682" y="191">picnic's CI</text>
+    <rect x="816" y="146" width="122" height="60" rx="9" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.5"/>
+    <text class="t" x="830" y="172">Validator</text>
+    <text class="s" x="830" y="191">on an iPhone</text>
+
+    <text class="cap" x="520" y="340" style="fill:#7a3fc4">REVIEW LOOP · every open PR</text>
+    <rect x="520" y="350" width="150" height="60" rx="9" fill="#f2eafc" stroke="#7a3fc4" stroke-width="1.5"/>
+    <text class="t" x="534" y="376">Reviewer</text>
+    <text class="s" x="534" y="395">fresh, read-only</text>
+    <rect x="712" y="350" width="150" height="60" rx="9" fill="#f2eafc" stroke="#7a3fc4" stroke-width="1.5"/>
+    <text class="t" x="726" y="376">Fixer</text>
+    <text class="s" x="726" y="395">major findings only</text>
+
+    <!-- DASHBOARD -->
+    <rect x="990" y="150" width="186" height="100" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text class="cap" x="1004" y="172" style="fill:#2f855a">DASHBOARD</text>
+    <text class="s" x="1004" y="194">npm run watch, or :4870</text>
+    <text class="s" x="1004" y="212">current job, every agent,</text>
+    <text class="s" x="1004" y="230">queue, on/off switch</text>
+
+    <!-- CEO -->
+    <rect x="990" y="300" width="186" height="110" rx="10" fill="#fdf4e3" stroke="#b7791f" stroke-width="1.6"/>
+    <text class="cap" x="1004" y="322" style="fill:#b7791f">CEO AGENT · PR #5</text>
+    <text class="s" x="1004" y="344">watches the factory,</text>
+    <text class="s" x="1004" y="362">checks every 15 min,</text>
+    <text class="s" x="1004" y="380">fixes the factory's own</text>
+    <text class="s" x="1004" y="398">code, never picnic's</text>
+
+    <!-- CLOUDFLARE -->
+    <rect x="520" y="482" width="220" height="58" rx="10" fill="#fff0e6" stroke="#e8590c" stroke-width="1.6"/>
+    <text class="cap" x="534" y="504" style="fill:#e8590c">CLOUDFLARE · PREVIEW</text>
+    <text class="s" x="534" y="526">a link for every PR</text>
+    <rect x="990" y="546" width="186" height="58" rx="10" fill="#fff0e6" stroke="#e8590c" stroke-width="1.6"/>
+    <text class="cap" x="1004" y="568" style="fill:#e8590c">CLOUDFLARE · LIVE</text>
+    <text class="s" x="1004" y="590">one-click rollback</text>
+
+    <!-- arrows -->
+    <g fill="none" stroke-width="1.6">
+      <path d="M166 142 H280" stroke="#d9480f" marker-end="url(#ah)"/>
+      <path d="M166 330 H280" stroke="#d9480f" marker-end="url(#ah)"/>
+      <path d="M300 400 V546" stroke="#d9480f" marker-end="url(#ah)"/>
+      <g stroke="#6b7485">
+        <path d="M436 160 H516" marker-end="url(#a)"/>
+        <path d="M570 146 V124 H440" stroke-dasharray="5 4" marker-end="url(#a)"/>
+        <path d="M640 176 H664" marker-end="url(#a)"/>
+        <path d="M788 176 H812" marker-end="url(#a)"/>
+        <path d="M876 206 V284 H440" marker-end="url(#a)"/>
+        <path d="M436 380 H516" marker-end="url(#a)"/>
+        <path d="M670 380 H708" marker-end="url(#a)"/>
+        <path d="M787 410 V440 H424 V404" marker-end="url(#a)"/>
+        <path d="M950 200 H986" marker-end="url(#a)"/>
+        <path d="M1083 300 V254" marker-end="url(#a)"/>
+      </g>
+      <path d="M986 355 H954" stroke="#b7791f" stroke-dasharray="5 4" marker-end="url(#ac)"/>
+      <path d="M392 400 V511 H516" stroke="#e8590c" marker-end="url(#a)"/>
+      <path d="M436 576 H986" stroke="#e8590c" marker-end="url(#a)"/>
+    </g>
+
+    <!-- arrow labels -->
+    <text class="lbl" x="172" y="134">add issue +</text>
+    <text class="lbl" x="172" y="160">ready-for-agent</text>
+    <text class="lbl" x="172" y="322">review,</text>
+    <text class="lbl" x="172" y="348">comment</text>
+    <text class="lbl" x="306" y="470" style="fill:#d9480f">merge</text>
+    <text class="lbl" x="452" y="152">takes one</text>
+    <text class="lbl" x="452" y="118">all its questions</text>
+    <text class="lbl" x="600" y="276">opens a PR (a draft if it isn't passing)</text>
+    <text class="lbl" x="448" y="398">commits</text>
+    <text class="lbl" x="560" y="454">fixer pushes a fix, reviewed again</text>
+    <text class="lbl" x="1092" y="282">reads status</text>
+    <text class="lbl" x="400" y="503" style="fill:#e8590c">preview</text>
+    <text class="lbl" x="600" y="568" style="fill:#e8590c">a merge to main deploys to the live app</text>
+  </svg>
+  <div class="foot"><span><span class="pill" style="background:#fff1e8;color:#d9480f">orange arrows</span>a person acts · the CEO is in open PR #5, not merged yet</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 11. BUILD LOOP ============ -->
+<section class="slide">
+  <h1>Building one issue</h1>
+  <p class="sub">The factory works on one job at a time. Every run ends in a pull request, and the factory never merges it.</p>
+  <svg viewBox="0 0 1184 560">
+    <g fill="none" stroke="#6b7485" stroke-width="1.6">
+      <path d="M190 90 H246" marker-end="url(#a)"/>
+      <path d="M418 90 H474" marker-end="url(#a)"/>
+      <path d="M646 90 H702" marker-end="url(#a)"/>
+      <path d="M874 90 H930" marker-end="url(#a)"/>
+      <!-- fail loops back -->
+      <path d="M788 124 V170 H560 V128" marker-end="url(#a)" stroke="#c92a2a" stroke-dasharray="5 4"/>
+      <path d="M1016 124 V190 H540 V128" marker-end="url(#a)" stroke="#c92a2a" stroke-dasharray="5 4"/>
+      <!-- outcomes -->
+      <path d="M1016 210 V250" stroke="none"/>
+      <path d="M560 210 V236 M560 236 H190 V266" marker-end="url(#a)"/>
+      <path d="M560 236 H1016 V266" marker-end="url(#a)"/>
+      <path d="M560 236 V266" marker-end="url(#a)"/>
+      <path d="M560 236 H788 V266" marker-end="url(#a)"/>
+      <path d="M560 236 H360 V266" marker-end="url(#a)"/>
+    </g>
+    <text class="lbl" x="600" y="164" style="fill:#c92a2a">checks fail: the output goes back to the coder</text>
+    <text class="lbl" x="600" y="206" style="fill:#c92a2a">a criterion fails: the evidence goes back (same session, up to 3 rounds)</text>
+
+    <rect x="20" y="56" width="170" height="68" rx="10" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <text class="t" x="36" y="84">Person adds</text>
+    <text class="s" x="36" y="104">ready-for-agent</text>
+    <rect x="250" y="56" width="168" height="68" rx="10" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
+    <text class="t" x="266" y="84">Claim</text>
+    <text class="s" x="266" y="104">factory:in-progress</text>
+    <rect x="478" y="56" width="168" height="68" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="t" x="494" y="84">Coder</text>
+    <text class="s" x="494" y="104">reads picnic's docs</text>
+    <rect x="706" y="56" width="168" height="68" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="t" x="722" y="84">Picnic's checks</text>
+    <text class="s" x="722" y="104">same as CI</text>
+    <rect x="934" y="56" width="168" height="68" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="t" x="950" y="84">Validator</text>
+    <text class="s" x="950" y="104">judges each criterion</text>
+
+    <!-- outcomes -->
+    <g>
+      <rect x="100" y="270" width="176" height="150" rx="10" fill="#fff" stroke="#c9ced8"/>
+      <text class="cap" x="124" y="294" style="fill:#d9480f">HAS QUESTIONS</text>
+      <text class="s" x="124" y="318">builds what it can,</text>
+      <text class="s" x="124" y="336">asks all of them in</text>
+      <text class="s" x="124" y="354">one issue comment</text>
+      <text class="s" x="124" y="378">draft PR</text>
+      <text class="s" x="124" y="396">factory:needs-feedback</text>
+
+      <rect x="286" y="270" width="150" height="150" rx="10" fill="#fff" stroke="#c9ced8"/>
+      <text class="cap" x="300" y="294" style="fill:#5b6475">BOX PROBLEM</text>
+      <text class="s" x="300" y="318">a crash, a busy port</text>
+      <text class="s" x="300" y="342">comment with the</text>
+      <text class="s" x="300" y="360">error, labels</text>
+      <text class="s" x="300" y="378">removed</text>
+
+      <rect x="480" y="270" width="160" height="150" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+      <text class="cap" x="494" y="294" style="fill:#2f855a">PASSES</text>
+      <text class="s" x="494" y="318">PR ready for review,</text>
+      <text class="s" x="494" y="336">in picnic's template</text>
+      <text class="s" x="494" y="360">"Decisions" and</text>
+      <text class="s" x="494" y="378">"Not checked" listed</text>
+
+      <rect x="708" y="270" width="160" height="150" rx="10" fill="#fff" stroke="#c9ced8"/>
+      <text class="cap" x="722" y="294" style="fill:#c92a2a">ROUNDS RUN OUT</text>
+      <text class="s" x="722" y="318">draft PR listing</text>
+      <text class="s" x="722" y="336">what still fails</text>
+      <text class="s" x="722" y="360">re-add the label</text>
+      <text class="s" x="722" y="378">to send it back</text>
+
+      <rect x="936" y="270" width="160" height="150" rx="10" fill="#fff0e6" stroke="#e8590c" stroke-width="1.6"/>
+      <text class="cap" x="950" y="294" style="fill:#e8590c">CLOUDFLARE</text>
+      <text class="s" x="950" y="318">every PR gets a</text>
+      <text class="s" x="950" y="336">preview link</text>
+      <text class="s" x="950" y="360">a person opens it</text>
+      <text class="s" x="950" y="378">on a real phone</text>
+    </g>
+
+    <!-- human loop back -->
+    <path d="M190 420 V470 H40 V128" fill="none" stroke="#d9480f" stroke-width="1.6" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+    <text class="lbl" x="56" y="490" style="fill:#d9480f">a person answers, and the issue goes back to ready-for-agent on the same branch</text>
+
+    <rect x="560" y="460" width="536" height="80" rx="10" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text class="t" x="576" y="488">Why a validator as well as the tests?</text>
+    <text class="s" x="576" y="510">The coder writes picnic's e2e test itself, so a green test proves little.</text>
+    <text class="s" x="576" y="528">A second agent opens the app and checks each criterion. It can't edit code.</text>
+  </svg>
+  <div class="foot"><span>src/runner.ts · src/build/</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 12. REVIEW LOOP ============ -->
+<section class="slide">
+  <h1>Reviewing every pull request</h1>
+  <p class="sub">This loop runs on each open PR on picnic that is not a draft, people's PRs included, once for each new commit or teammate comment.</p>
+  <svg viewBox="0 0 1184 560">
+    <rect x="20" y="70" width="190" height="80" rx="10" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
+    <text class="t" x="36" y="98">New PR or commit</text>
+    <text class="s" x="36" y="118">a teammate's comment, or</text>
+    <text class="s" x="36" y="136">the factory:review label</text>
+
+    <rect x="266" y="70" width="194" height="80" rx="10" fill="#f2eafc" stroke="#7a3fc4" stroke-width="1.6"/>
+    <text class="t" x="282" y="98">Reviewer</text>
+    <text class="s" x="282" y="118">fresh agent, read-only</text>
+    <text class="s" x="282" y="136">picnic's code-review skill</text>
+
+    <rect x="526" y="60" width="194" height="100" rx="10" fill="#fff" stroke="#c9ced8"/>
+    <text class="t" x="542" y="88">One PR comment</text>
+    <text class="s" x="542" y="110">summary</text>
+    <text class="s" x="542" y="128">major findings</text>
+    <text class="s" x="542" y="146">minor findings (folded)</text>
+
+    <rect x="794" y="66" width="300" height="52" rx="10" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text class="t" x="810" y="90">No major findings</text>
+    <text class="s" x="810" y="108">done: a person reviews and merges</text>
+
+    <rect x="794" y="196" width="210" height="96" rx="10" fill="#f2eafc" stroke="#7a3fc4" stroke-width="1.6"/>
+    <text class="cap" x="810" y="218" style="fill:#7a3fc4">THE FACTORY'S OWN PR</text>
+    <text class="t" x="810" y="242">Fixer</text>
+    <text class="s" x="810" y="262">fresh, majors only:</text>
+    <text class="s" x="810" y="280">fixed / disputed / blocked</text>
+    <rect x="1046" y="213" width="130" height="62" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="t" x="1060" y="239">Checks</text>
+    <text class="s" x="1060" y="259">then push</text>
+
+    <rect x="794" y="330" width="300" height="78" rx="10" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <text class="t" x="810" y="356">A person's PR, or 3 fixes done</text>
+    <text class="s" x="810" y="376">findings only; a person takes over.</text>
+    <text class="s" x="810" y="394">It never pushes to a person's branch.</text>
+
+    <rect x="56" y="196" width="664" height="244" rx="12" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text class="t" x="76" y="228">What counts as major</text>
+    <text class="s" x="76" y="254">A missed requirement, scenario or criterion · a bug or lost data · a picnic</text>
+    <text class="s" x="76" y="274">rule that matters (package boundaries, strict TypeScript, a required test</text>
+    <text class="s" x="76" y="294">missing, unrequested behaviour) · a security or privacy problem.</text>
+    <text class="s" x="76" y="314">Everything else is minor. When in doubt, minor.</text>
+    <text class="t" x="76" y="352">Teammates drive it too</text>
+    <text class="s" x="76" y="378">The reviewer and the fixer read every review and comment people leave.</text>
+    <text class="s" x="76" y="398">A teammate's request that the code doesn't meet yet counts as major,</text>
+    <text class="s" x="76" y="418">so the fixer acts on it. The fixer also rewrites the PR description.</text>
+
+    <g fill="none" stroke="#6b7485" stroke-width="1.6">
+      <path d="M210 110 H262" marker-end="url(#a)"/>
+      <path d="M460 110 H522" marker-end="url(#a)"/>
+      <path d="M720 92 H790" marker-end="url(#a)"/>
+      <path d="M720 130 H756 V244 H790" marker-end="url(#a)"/>
+      <path d="M720 146 H740 V369 H790" marker-end="url(#a)"/>
+      <path d="M1004 244 H1042" marker-end="url(#a)"/>
+      <path d="M1111 275 V472 H36 V154" marker-end="url(#a)" stroke="#7a3fc4" stroke-dasharray="5 4"/>
+    </g>
+    <text class="lbl" x="420" y="494" style="fill:#7a3fc4">the fixer's push is a new commit, so the PR is reviewed again (at most 3 fix rounds)</text>
+  </svg>
+  <div class="foot"><span>src/review/ · state is kept in hidden markers in PR comments</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 13. PEOPLE, CEO, DASHBOARD ============ -->
+<section class="slide">
+  <h1>Who watches what</h1>
+  <p class="sub">The agents do the building. People decide what gets built and what gets merged.</p>
+  <div class="cols" style="grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
+    <div class="card" style="background:#fff1e8;border-color:#d9480f">
+      <h2 style="color:#d9480f">People</h2>
+      <ul>
+        <li>Write the requirements in OpenSpec and slice them into issues</li>
+        <li>Add <code>ready-for-agent</code></li>
+        <li>Answer the coder's questions in the issue</li>
+        <li>Review the PR and comment; the loop acts on it</li>
+        <li>Open the Cloudflare preview on a real phone</li>
+        <li><b>Merge.</b> The factory never does.</li>
+        <li>Turn the factory on and off</li>
+        <li>Approve any CEO change that touches safety</li>
+      </ul>
+    </div>
+    <div class="card" style="background:#fdf4e3;border-color:#b7791f">
+      <h2 style="color:#b7791f">CEO agent <span class="pill" style="background:#fff;color:#b7791f">PR #5</span></h2>
+      <ul>
+        <li>Watches the factory: checks every 15 min, and 30 s after each job</li>
+        <li>Calls a model only if something new happened</li>
+        <li>Verdict: <b>healthy</b>, <b>watch</b> or <b>intervene</b></li>
+        <li>Fixes the <i>factory's</i> code, never picnic's: one problem per change, at most one change an hour</li>
+        <li>tsc and vitest must pass, or it reverts</li>
+        <li>Safety changes become a patch for a person to review</li>
+      </ul>
+    </div>
+    <div class="card" style="background:#e6f4ec;border-color:#2f855a">
+      <h2 style="color:#2f855a">Dashboard</h2>
+      <ul>
+        <li><code>npm run watch</code> in a terminal, or <code>:4870</code> in a browser</li>
+        <li>Off / idle / working, and the switch</li>
+        <li>The current job: step, round, time, a live feed</li>
+        <li>Every agent: role, context bar, turns, cost</li>
+        <li>The team's other Claude sessions on the box</li>
+        <li>The queue, finished jobs, the CEO's last verdict</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Full detail: FACTORY.md</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 14. WHERE WE GOT TO ============ -->
+<section class="slide">
+  <h1>Where we got to</h1>
+  <p class="sub">The factory built and reviewed one issue, and people finished and merged it. The second issue waits for people.</p>
+  <svg viewBox="0 0 1184 540">
+    <!-- timeline -->
+    <path d="M40 60 H1144" fill="none" stroke="#8a93a5" stroke-width="2"/>
+    <g>
+      <circle cx="80" cy="60" r="8" fill="#fff" stroke="#24292f" stroke-width="2"/>
+      <text class="cap" x="80" y="34" text-anchor="middle" style="fill:#5b6475">11 NOV</text>
+      <text class="t" x="40" y="96">Both repos start</text>
+      <text class="s" x="40" y="116">the earlier Picnic plan and spec</text>
+      <text class="s" x="40" y="134">the factory's first commit</text>
+
+      <circle cx="330" cy="60" r="8" fill="#fff" stroke="#7a3fc4" stroke-width="2"/>
+      <text class="cap" x="330" y="34" text-anchor="middle" style="fill:#5b6475">25 NOV</text>
+      <text class="t" x="270" y="96">Guidance for agents</text>
+      <text class="s" x="270" y="116">skills and OpenSpec installed</text>
+      <text class="s" x="270" y="134">the mission written</text>
+
+      <circle cx="560" cy="60" r="8" fill="#fff" stroke="#2f855a" stroke-width="2"/>
+      <text class="cap" x="560" y="34" text-anchor="middle" style="fill:#5b6475">1 DEC</text>
+      <text class="t" x="500" y="96">Product interview</text>
+      <text class="s" x="500" y="116">PRODUCT.md and GLOSSARY.md</text>
+      <text class="s" x="500" y="134">six stages, one first build</text>
+
+      <circle cx="780" cy="60" r="8" fill="#fff" stroke="#1c64c8" stroke-width="2"/>
+      <text class="cap" x="780" y="34" text-anchor="middle" style="fill:#5b6475">2 DEC</text>
+      <text class="t" x="720" y="96">Everything connects</text>
+      <text class="s" x="720" y="116">technical interview, foundation build</text>
+      <text class="s" x="720" y="134">the first-build spec and 13 issues</text>
+      <text class="s" x="720" y="152">the factory builds from issues</text>
+      <text class="s" x="720" y="170">its first PR: #18, for issue #4</text>
+
+      <circle cx="1040" cy="60" r="9" fill="#2f855a" stroke="#2f855a" stroke-width="2"/>
+      <text class="cap" x="1040" y="34" text-anchor="middle" style="fill:#2f855a">7 DEC</text>
+      <text class="t" x="980" y="96" style="fill:#2f855a">First issue delivered</text>
+      <text class="s" x="980" y="116">PR #18 merged</text>
+      <text class="s" x="980" y="134">issue #4 closed</text>
+    </g>
+
+    <!-- numbers -->
+    <rect x="8" y="216" width="278" height="170" rx="12" fill="#e6f4ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text x="28" y="276" style="font-size:50px;font-weight:700;fill:#2f855a">1 of 13</text>
+    <text class="t" x="28" y="312" style="font-size:17px">issues delivered</text>
+    <text class="m" x="28" y="338">#4: show the running release,</text>
+    <text class="m" x="28" y="360">and document rollback</text>
+
+    <rect x="306" y="216" width="278" height="170" rx="12" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <text x="326" y="276" style="font-size:50px;font-weight:700;fill:#d9480f">5 days</text>
+    <text class="t" x="326" y="312" style="font-size:17px">from PR #18 to merge</text>
+    <text class="m" x="326" y="338">8 commits and 18 comments,</text>
+    <text class="m" x="326" y="360">from agents and people</text>
+
+    <rect x="604" y="216" width="278" height="170" rx="12" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text x="624" y="276" style="font-size:50px;font-weight:700;fill:#1c64c8">PR #20</text>
+    <text class="t" x="624" y="312" style="font-size:17px">is open for issue #5</text>
+    <text class="m" x="624" y="338">5 review rounds, 2 fix rounds. It now</text>
+    <text class="m" x="624" y="360">waits for people: 3 merge gates.</text>
+
+    <rect x="902" y="216" width="274" height="170" rx="12" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text x="922" y="276" style="font-size:50px;font-weight:700">7</text>
+    <text class="t" x="922" y="312" style="font-size:17px">agent issues wait</text>
+    <text class="m" x="922" y="338">All of them are behind #5</text>
+    <text class="m" x="922" y="360">in the blocker chain.</text>
+
+    <rect x="8" y="410" width="1168" height="112" rx="12" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text class="t" x="28" y="442" style="font-size:17px">What is on main today</text>
+    <text class="m" x="28" y="470">Picnic: the foundation, a version menu that shows the running release, and the rollback steps. No list feature yet.</text>
+    <text class="m" x="28" y="494">Factory: the build loop, the review loop, the dashboard, and the on/off switch. The CEO agent is in an open PR.</text>
+  </svg>
+  <div class="foot"><span>From the commit and PR history of both repos, 9 December</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 15. LEARNINGS ============ -->
+<section class="slide">
+  <h1>What we learned</h1>
+  <p class="sub">One issue went through the whole factory. That one run taught us more than the planning did.</p>
+  <div class="body">
+    <div class="g g3">
+      <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
+        <h2 style="color:var(--dash)">What worked</h2>
+        <ul>
+          <li>The split let two groups work at the same time. The issues were ready when the factory came online.</li>
+          <li>The spec and the acceptance checks gave the coder, the validator, and the reviewer the same target.</li>
+          <li>Labels and GitHub state were enough. The factory has no database.</li>
+          <li>The factory built and reviewed one issue. People finished and merged it.</li>
+        </ul>
+      </div>
+      <div class="card" style="background:var(--human-bg);border-color:var(--human)">
+        <h2 style="color:var(--human)">What was hard</h2>
+        <ul>
+          <li>The first real review exposed bugs in the review loop</li>
+          <li>People were the slow step: 5 days to merge PR #18</li>
+          <li>Small issues in sequence cause conflicts when <code>main</code> moves under an open PR</li>
+          <li>Agent permissions blocked a fix: the fixer could not merge <code>main</code>, so a person did</li>
+          <li>The OS sandbox cannot run in our container</li>
+        </ul>
+      </div>
+      <div class="card" style="background:var(--build-bg);border-color:var(--build)">
+        <h2 style="color:var(--build)">What we would do next time</h2>
+        <ul>
+          <li>Run one thin issue through the whole factory on day one</li>
+          <li>Agree a time limit for human review</li>
+          <li>Let the fixer update a branch against <code>main</code></li>
+          <li>Give the agents their own container</li>
+          <li>Keep the specs. Everything else can be rebuilt.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>picnic PR #18 and PR #20 · FACTORY.md, "Safety"</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 16. IDEA 1: BOT + FACTORY.YML ============ -->
+<section class="slide">
+  <h1>Idea 1: a GitHub bot, set up by a file in the product repo</h1>
+  <p class="sub">A <code>factory.yml</code> in the product repo says which agents the repo wants and where the seams are. CodeRabbit uses a YAML file in the same way.</p>
+  <div class="body">
+    <div class="g" style="grid-template-columns: 1fr 1.05fr;">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card">
+          <h2>Today</h2>
+          <ul style="font-size:15px;line-height:1.45">
+            <li>The factory pushes and opens PRs as a user account, <code>foundersone</code></li>
+            <li>Its settings live in the factory's own <code>.env</code>: the repo, the issues, the models, the rounds</li>
+            <li>It asks GitHub for new work every 60 seconds</li>
+          </ul>
+        </div>
+        <div class="card" style="background:var(--review-bg);border-color:var(--review)">
+          <h2 style="color:var(--review)">The idea</h2>
+          <ul style="font-size:15px;line-height:1.45">
+            <li>A GitHub App: its own identity, permissions for each repo, and events in place of polling</li>
+            <li>A product repo picks its agents: only the reviewer, only a security tsar, or the builder too</li>
+            <li>The same file maps the seams: the tracker, the labels, and the checks</li>
+            <li>The product repo then states the contract. The factory reads it.</li>
+          </ul>
+        </div>
+      </div>
+<pre><span class="c"># factory.yml, in the product repo (a sketch)</span>
+agents:
+  builder:   { enabled: true, max_rounds: 3 }
+  reviewer:  { enabled: true, skill: .agents/skills/code-review }
+  security:  { enabled: false }
+
+tracker:
+  type: github-issues        <span class="c"># or linear, beads</span>
+  pickup: ready-for-agent
+  blocked: blocked
+
+labels:
+  in_progress: factory:in-progress
+  needs_feedback: factory:needs-feedback
+  human_handoff: needs-human:*
+
+checks:
+  - pnpm check
+  - pnpm test:e2e
+
+limits:
+  check_seconds: 30
+  ci_minutes: 2</pre>
+    </div>
+  </div>
+  <div class="foot"><span><span class="pill" style="background:var(--review-bg);color:var(--review)">idea</span>not built yet</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 17. IDEA 2: START IN CHAT ============ -->
+<section class="slide">
+  <h1>Idea 2: start the work where people talk</h1>
+  <p class="sub">We did the first phase by hand: the interviews, the spec, and the tickets. The first plan was to start in a channel and automate those steps.</p>
+  <svg viewBox="0 0 1184 540">
+    <!-- flow -->
+    <rect x="8" y="20" width="204" height="120" rx="10" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <text class="cap" x="22" y="44" style="fill:#d9480f">PEOPLE</text>
+    <text class="t" x="22" y="68">One channel, one feature</text>
+    <text class="s" x="22" y="90">Slack, Linear, or WhatsApp</text>
+    <text class="s" x="22" y="108">customer feedback and</text>
+    <text class="s" x="22" y="126">product input meet here</text>
+
+    <rect x="252" y="20" width="204" height="120" rx="10" fill="#fdf4e3" stroke="#b7791f" stroke-width="1.6"/>
+    <text class="cap" x="266" y="44" style="fill:#b7791f">PLANNING AGENT</text>
+    <text class="t" x="266" y="68">Scopes the feature</text>
+    <text class="s" x="266" y="90">asks its questions in the thread</text>
+    <text class="s" x="266" y="108">writes the OpenSpec change</text>
+    <text class="s" x="266" y="126">drafts the tickets</text>
+
+    <rect x="496" y="20" width="204" height="120" rx="10" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+    <text class="cap" x="510" y="44" style="fill:#d9480f">PEOPLE</text>
+    <text class="t" x="510" y="68">Approve</text>
+    <text class="s" x="510" y="90">the spec, then the tickets,</text>
+    <text class="s" x="510" y="108">with a reply in the channel</text>
+
+    <rect x="740" y="20" width="204" height="120" rx="10" fill="#eef0f3" stroke="#24292f" stroke-width="1.6"/>
+    <text class="cap" x="754" y="44" style="fill:#24292f">TRACKER</text>
+    <text class="t" x="754" y="68">Issues in a milestone</text>
+    <text class="s" x="754" y="90">labels and blockers set</text>
+    <text class="s" x="754" y="108">ready-for-agent added</text>
+
+    <rect x="984" y="20" width="192" height="120" rx="10" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+    <text class="cap" x="998" y="44" style="fill:#1c64c8">THE FACTORY</text>
+    <text class="t" x="998" y="68">Builds and reviews</text>
+    <text class="s" x="998" y="90">asks in the channel when</text>
+    <text class="s" x="998" y="108">it needs a decision</text>
+
+    <g fill="none" stroke="#6b7485" stroke-width="1.8">
+      <path d="M212 80 H248" marker-end="url(#a)"/>
+      <path d="M456 80 H492" marker-end="url(#a)"/>
+      <path d="M700 80 H736" marker-end="url(#a)"/>
+      <path d="M944 80 H980" marker-end="url(#a)"/>
+      <path d="M1080 140 V196 H110 V144" stroke="#1c64c8" stroke-dasharray="5 4" marker-end="url(#ab)"/>
+    </g>
+    <text class="lbl" x="592" y="188" text-anchor="middle" style="fill:#1c64c8">the factory reports back in the same channel when the feature is done</text>
+
+    <!-- by hand vs automated -->
+    <text class="cap" x="8" y="262" style="fill:#5b6475">WHO DID EACH STEP IN PHASE ONE</text>
+    <g>
+      <rect x="8" y="276" width="186" height="76" rx="8" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+      <text class="t" x="22" y="306">Interviews</text><text class="s" x="22" y="328">by hand, in chats</text>
+      <rect x="204" y="276" width="186" height="76" rx="8" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+      <text class="t" x="218" y="306">The spec</text><text class="s" x="218" y="328">by hand, with a skill</text>
+      <rect x="400" y="276" width="186" height="76" rx="8" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+      <text class="t" x="414" y="306">The tickets</text><text class="s" x="414" y="328">by hand, with a skill</text>
+      <rect x="596" y="276" width="186" height="76" rx="8" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+      <text class="t" x="610" y="306">Build</text><text class="s" x="610" y="328">the factory</text>
+      <rect x="792" y="276" width="186" height="76" rx="8" fill="#e7f0fd" stroke="#1c64c8" stroke-width="1.6"/>
+      <text class="t" x="806" y="306">Review and fix</text><text class="s" x="806" y="328">the factory, then people</text>
+      <rect x="988" y="276" width="188" height="76" rx="8" fill="#fff1e8" stroke="#d9480f" stroke-width="1.6"/>
+      <text class="t" x="1002" y="306">Merge and release</text><text class="s" x="1002" y="328">people, by design</text>
+    </g>
+    <path d="M8 372 H586" fill="none" stroke="#b7791f" stroke-width="3"/>
+    <text class="lbl" x="297" y="392" text-anchor="middle" style="fill:#b7791f">the planning agent would do these three steps, and people would approve</text>
+
+    <rect x="8" y="424" width="1168" height="96" rx="12" fill="#f6f7f9" stroke="#c9ced8"/>
+    <text class="t" x="28" y="456" style="font-size:17px">Why a channel</text>
+    <text class="m" x="28" y="482">Customers and product people already talk there. The thread becomes the record of why a feature exists.</text>
+    <text class="m" x="28" y="504">The spec stays the record of what the feature does. Today the factory's only input is a GitHub issue.</text>
+  </svg>
+  <div class="foot"><span><span class="pill" style="background:var(--review-bg);color:var(--review)">idea</span>not built yet</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 18. IDEA 3: LIGHTS-OFF + COMMUNITY ============ -->
+<section class="slide">
+  <h1>Idea 3: a lights-off factory with a community around it</h1>
+  <p class="sub">The factory runs with nobody watching it. It talks to people through channels that they already use.</p>
+  <div class="body">
+    <div class="g g3">
+      <div class="card" style="background:var(--build-bg);border-color:var(--build)">
+        <h2 style="color:var(--build)">Lights off</h2>
+        <ul>
+          <li>The factory works through the queue alone</li>
+          <li>It stops and asks only when it needs a decision</li>
+          <li>People keep the scope, the design direction, and the release approval</li>
+          <li>Nobody needs to watch a dashboard</li>
+        </ul>
+      </div>
+      <div class="card" style="background:var(--human-bg);border-color:var(--human)">
+        <h2 style="color:var(--human)">Easy channels</h2>
+        <ul>
+          <li>Questions and approvals arrive in WhatsApp or Discord</li>
+          <li>A person answers from a phone, in one message</li>
+          <li>The same channel can pause, stop, or retry a run</li>
+          <li>The answer goes back to the issue, so GitHub still holds the state</li>
+        </ul>
+      </div>
+      <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
+        <h2 style="color:var(--dash)">A community of users</h2>
+        <ul>
+          <li>A WhatsApp or Discord group of users and beta testers</li>
+          <li>Agents ask the user base: "Which of these two is clearer?"</li>
+          <li>Testers get preview links and report back</li>
+          <li>Their feedback starts the next feature</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note"><b>Today:</b> rule 1 of the factory is "GitHub issues are the only input. No chat." A person adds a label, answers in the issue, and merges.</div>
+  </div>
+  <div class="foot"><span><span class="pill" style="background:var(--review-bg);color:var(--review)">idea</span>not built yet</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 19. IDEA 4: COSTS ============ -->
+<section class="slide">
+  <h1>Idea 4: know what each feature costs, and let users fund it</h1>
+  <p class="sub">Better accounts of what each agent and each piece of product work costs. Then the people who want a feature can pay for it.</p>
+  <div class="body">
+    <div class="g g3">
+      <div class="card" style="background:var(--build-bg);border-color:var(--build)">
+        <p class="k" style="color:var(--build)">STEP 1</p>
+        <h2>Measure</h2>
+        <ul>
+          <li>Today the dashboard shows the cost of each agent run while it runs. Nothing adds it up.</li>
+          <li>Record the cost for each agent, each issue, and each milestone</li>
+          <li>Then we know what a feature cost, and which agent spent it</li>
+        </ul>
+      </div>
+      <div class="card" style="background:var(--ceo-bg);border-color:var(--ceo)">
+        <p class="k" style="color:var(--ceo)">STEP 2</p>
+        <h2>Budget</h2>
+        <ul>
+          <li>Give each issue a budget from its size and complexity labels</li>
+          <li>Stop and ask a person when a run goes over</li>
+          <li>Compare agents and models on the same issue</li>
+        </ul>
+      </div>
+      <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
+        <p class="k" style="color:var(--dash)">STEP 3</p>
+        <h2>Fund</h2>
+        <ul>
+          <li>Show users the features in the queue, each with an estimated cost</li>
+          <li>Users fund the features that they care about</li>
+          <li>The factory builds a feature when it is funded, and reports what it spent</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note"><b>Why it fits Picnic:</b> the mission says that a group buys for everyone, and the people who can afford to contribute pay. A user-funded feature follows the same rule.</div>
+  </div>
+  <div class="foot"><span><span class="pill" style="background:var(--review-bg);color:var(--review)">idea</span>not built yet</span><span class="n"></span></div>
+</section>
+
+<!-- ============ 20. THE ARGUMENT AGAINST A FACTORY ============ -->
+<section class="slide">
+  <h1>One more thing: the argument against a factory</h1>
+  <p class="sub">One prompt built this prototype in one shot, from the earlier plan and spec. It is also what we want the factory to build.</p>
+  <div class="body">
+    <div class="g" style="grid-template-columns: 1fr 236px 236px 236px; gap: 18px; align-items: center;">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card" style="background:var(--human-bg);border-color:var(--human)">
+          <h2 style="color:var(--human)">One prompt</h2>
+          <ul style="font-size:15px;line-height:1.45">
+            <li>Group lists, volunteers, suggestions, costs for each person, export, and share links</li>
+            <li>It shows parts of stages 1 to 4, on one device</li>
+            <li>The factory so far: a version menu and the rollback steps</li>
+          </ul>
+        </div>
+        <div class="card" style="background:var(--dash-bg);border-color:var(--dash)">
+          <h2 style="color:var(--dash)">So why build a factory?</h2>
+          <ul style="font-size:15px;line-height:1.45">
+            <li>The prototype shows a vision. It has no server, no accounts, and no live sharing.</li>
+            <li>Its requirements are not living specs, so nobody can check a change against them</li>
+            <li>A product needs small, checked changes for years. That is the factory's job.</li>
+          </ul>
+        </div>
+      </div>
+      <figure class="phone"><img src="img/prototype-1-list.jpg" alt="The prototype's list screen: Sunday on the Heath, with the date, the place, and a Share list button"></figure>
+      <figure class="phone"><img src="img/prototype-2-items.jpg" alt="The prototype's items, in categories, each with a person or an I'll bring it button, and a cost"></figure>
+      <figure class="phone"><img src="img/prototype-3-costs.jpg" alt="The prototype's costs screen: an estimated total of 41 pounds, split by person"></figure>
+    </div>
+  </div>
+  <div class="foot"><span>picnic: <code>docs/references/legacy/prototype/</code> · run it with <code>npm run dev</code> and open http://127.0.0.1:4173</span><span class="n"></span></div>
+</section>
+
+</div>
+
+<div class="nav"><button id="prev" aria-label="Previous slide">←</button><button id="next" aria-label="Next slide">→</button></div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  slides.forEach((el, k) => {
+    const n = el.querySelector('.n');
+    if (n) n.textContent = `${k + 1} / ${slides.length}`;
+  });
+  let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1), 10) || 1) - 1));
+  function fit() {
+    const s = Math.min(innerWidth / 1320, innerHeight / 760);
+    slides.forEach(el => el.style.transform = `scale(${s})`);
+  }
+  function show(n) {
+    i = (n + slides.length) % slides.length;
+    slides.forEach((el, k) => el.classList.toggle('active', k === i));
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+  });
+  document.getElementById('prev').onclick = () => show(i - 1);
+  document.getElementById('next').onclick = () => show(i + 1);
+  addEventListener('resize', fit);
+  addEventListener('hashchange', () => {
+    const n = (parseInt(location.hash.slice(1), 10) || 1) - 1;
+    if (n !== i) show(Math.max(0, Math.min(slides.length - 1, n)));
+  });
+  fit(); show(i);
+</script>
+</body>
+</html>
